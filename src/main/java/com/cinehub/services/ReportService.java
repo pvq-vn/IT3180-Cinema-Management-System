@@ -171,6 +171,7 @@ public class ReportService {
                         .append(",\"comboTotal\":").append(inv.getComboTotal())
                         .append(",\"totalAmount\":").append(inv.getTotalAmount())
                         .append(",\"comboSummary\":\"").append(JsonUtils.escape(inv.getComboSummary())).append("\"")
+                        .append(",\"paymentStatus\":\"").append(JsonUtils.escape(inv.getPaymentStatus())).append("\"")
                         .append(",\"createdAt\":\"").append(JsonUtils.escape(inv.getCreatedAt())).append("\"")
                         .append("}");
             }

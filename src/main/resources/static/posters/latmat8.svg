@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7C2D12"/>
+      <stop offset="42%" stop-color="#EA580C"/>
+      <stop offset="72%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#1C1917"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="45%" stop-color="#FBBF24" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#EA580C" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="600" fill="url(#sky)"/>
+  <circle cx="200" cy="270" r="165" fill="url(#glow)"/>
+  <circle cx="200" cy="260" r="78" fill="#FEF3C7" opacity="0.92"/>
+  <!-- Sound wave arcs radiating around sun -->
+  <circle cx="200" cy="260" r="105" fill="none" stroke="#FEF3C7" stroke-width="1.5" stroke-dasharray="10 8" opacity="0.5"/>
+  <circle cx="200" cy="260" r="134" fill="none" stroke="#FDE68A" stroke-width="1" stroke-dasharray="5 12" opacity="0.38"/>
+  <!-- Rolling coastal dunes & waves -->
+  <path d="M0,365 Q100,330 200,355 T400,342 L400,600 L0,600 Z" fill="#431407" opacity="0.88"/>
+  <path d="M0,410 Q140,382 260,412 T400,395 L400,600 L0,600 Z" fill="#1C100B"/>
+  <!-- Acoustic guitar silhouette -->
+  <g transform="translate(200,285)" fill="#27120A" stroke="#FCD34D" stroke-width="1.4" stroke-opacity="0.75">
+    <rect x="-5" y="-115" width="10" height="92" rx="3"/>
+    <rect x="-10" y="-134" width="20" height="22" rx="4"/>
+    <ellipse cx="0" cy="5" rx="28" ry="26"/>
+    <ellipse cx="0" cy="48" rx="38" ry="34"/>
+    <circle cx="0" cy="24" r="11" fill="#F59E0B" opacity="0.85"/>
+  </g>
+  <!-- Top metadata -->
+  <rect x="24" y="24" width="46" height="24" rx="5" fill="#F59E0B"/>
+  <text x="47" y="40" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="800" font-size="12" fill="#1C1917">T13</text>
+  <text x="376" y="40" text-anchor="end" font-family="system-ui,Segoe UI,sans-serif" font-weight="600" font-size="11" fill="#FEF3C7" letter-spacing="2">PHIM CỦA LÝ HẢI</text>
+  <!-- Title -->
+  <text x="200" y="488" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="800" font-size="44" fill="#FFFBEB" letter-spacing="2">LẬT MẶT 8</text>
+  <text x="200" y="520" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="22" fill="#FCD34D" letter-spacing="2">Vòng Tay Nắng</text>
+  <text x="200" y="564" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="500" font-size="10.5" fill="#D6B59C" letter-spacing="1.4">NSƯT KIM PHƯƠNG · LONG ĐẸP TRAI</text>
+</svg>

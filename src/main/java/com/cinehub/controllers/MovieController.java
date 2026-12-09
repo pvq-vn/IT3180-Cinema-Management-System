@@ -85,6 +85,7 @@ public class MovieController extends BaseController implements HttpHandler {
                 m.setDirector(body.getOrDefault("director", ""));
                 m.setCastList(body.getOrDefault("castList", ""));
                 m.setDescription(body.getOrDefault("description", ""));
+                m.setPosterUrl(body.get("posterUrl"));
                 m.setReleaseDate(body.getOrDefault("releaseDate", "2026-05-20"));
                 m.setStatus(body.getOrDefault("status", "SHOWING"));
 

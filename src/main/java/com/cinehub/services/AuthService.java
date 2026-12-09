@@ -8,6 +8,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.regex.Pattern;
 
 /**
  * Lớp dịch vụ xử lý nghiệp vụ Xác thực đăng nhập và Phân quyền người dùng (AuthService).
@@ -18,6 +20,11 @@ import java.sql.SQLException;
  * @version 1.0
  */
 public class AuthService {
+
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]{3,30}$");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^0[0-9]{9,10}$");
+    private static final int MIN_PASSWORD_LENGTH = 6;
 
     /**
      * Kết quả trả về của nghiệp vụ xác thực đăng nhập.
@@ -181,6 +188,236 @@ public class AuthService {
             throw new IllegalStateException("Lỗi truy vấn người dùng: " + ex.getMessage(), ex);
         }
         return null;
+    }
+
+    /**
+     * Tìm kiếm người dùng theo mã định danh.
+     *
+     * @param userId Mã người dùng
+     * @return Đối tượng {@link User} hoặc null nếu không tồn tại
+     */
+    public User findById(int userId) {
+        String sql = "SELECT user_id, username, password_hash, full_name, email, phone, role, status "
+                + "FROM users WHERE user_id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new User(
+                            rs.getInt("user_id"),
+                            rs.getString("username"),
+                            rs.getString("password_hash"),
+                            rs.getString("full_name"),
+                            rs.getString("email"),
+                            rs.getString("phone"),
+                            rs.getString("role"),
+                            rs.getString("status")
+                    );
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Lỗi truy vấn người dùng theo mã: " + ex.getMessage(), ex);
+        }
+        return null;
+    }
+
+    /**
+     * Đăng ký tài khoản Khách hàng thành viên mới và khởi tạo ngay phiên đăng nhập.
+     *
+     * @param username Tên đăng nhập (3-30 ký tự, không dấu cách)
+     * @param password Mật khẩu (tối thiểu 6 ký tự)
+     * @param fullName Họ và tên đầy đủ
+     * @param email    Địa chỉ email hợp lệ
+     * @param phone    Số điện thoại Việt Nam (10-11 chữ số bắt đầu bằng 0)
+     * @return Đối tượng {@link AuthResult}
+     */
+    public AuthResult registerCustomer(String username, String password, String fullName,
+                                       String email, String phone) {
+        String uName = username == null ? "" : username.trim();
+        String fName = fullName == null ? "" : fullName.trim();
+        String mail = email == null ? "" : email.trim().toLowerCase();
+        String tel = phone == null ? "" : phone.trim();
+
+        if (!USERNAME_PATTERN.matcher(uName).matches()) {
+            return new AuthResult(false, "INVALID_USERNAME",
+                    "Tên đăng nhập gồm 3-30 ký tự (chữ cái, số, dấu chấm, gạch dưới hoặc gạch ngang).", null, null);
+        }
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            return new AuthResult(false, "WEAK_PASSWORD",
+                    "Mật khẩu phải có ít nhất " + MIN_PASSWORD_LENGTH + " ký tự.", null, null);
+        }
+        if (fName.length() < 2) {
+            return new AuthResult(false, "INVALID_NAME",
+                    "Vui lòng nhập họ và tên đầy đủ (tối thiểu 2 ký tự).", null, null);
+        }
+        if (!EMAIL_PATTERN.matcher(mail).matches()) {
+            return new AuthResult(false, "INVALID_EMAIL",
+                    "Địa chỉ email không đúng định dạng.", null, null);
+        }
+        if (!PHONE_PATTERN.matcher(tel).matches()) {
+            return new AuthResult(false, "INVALID_PHONE",
+                    "Số điện thoại phải gồm 10-11 chữ số và bắt đầu bằng 0.", null, null);
+        }
+
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM users WHERE LOWER(username) = LOWER(?)")) {
+                ps.setString(1, uName);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        return new AuthResult(false, "USERNAME_EXISTS",
+                                "Tên đăng nhập '" + uName + "' đã được sử dụng.", null, null);
+                    }
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(?)")) {
+                ps.setString(1, mail);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        return new AuthResult(false, "EMAIL_EXISTS",
+                                "Địa chỉ email '" + mail + "' đã gắn với tài khoản khác.", null, null);
+                    }
+                }
+            }
+
+            String hash = PasswordUtils.hashPassword(password);
+            String insertSql = "INSERT INTO users (username, password_hash, full_name, email, phone, role, status) "
+                    + "VALUES (?, ?, ?, ?, ?, 'CUSTOMER', 'ACTIVE')";
+            int newId;
+            try (PreparedStatement ps = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, uName);
+                ps.setString(2, hash);
+                ps.setString(3, fName);
+                ps.setString(4, mail);
+                ps.setString(5, tel);
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    keys.next();
+                    newId = keys.getInt(1);
+                }
+            }
+
+            User created = new User(newId, uName, hash, fName, mail, tel, "CUSTOMER", "ACTIVE");
+            String token = SessionManager.createSession(created);
+            return new AuthResult(true, "REGISTERED",
+                    "Đăng ký thành công! Chào mừng " + fName + " đến với CineHub.", token, created);
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Lỗi đăng ký tài khoản: " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Cập nhật thông tin hồ sơ cá nhân của tài khoản đang đăng nhập.
+     *
+     * @param userId   Mã người dùng
+     * @param fullName Họ và tên mới
+     * @param email    Email mới
+     * @param phone    Số điện thoại mới
+     * @return Đối tượng {@link AuthResult}
+     */
+    public AuthResult updateProfile(int userId, String fullName, String email, String phone) {
+        String fName = fullName == null ? "" : fullName.trim();
+        String mail = email == null ? "" : email.trim().toLowerCase();
+        String tel = phone == null ? "" : phone.trim();
+
+        if (fName.length() < 2) {
+            return new AuthResult(false, "INVALID_NAME",
+                    "Họ và tên phải có tối thiểu 2 ký tự.", null, null);
+        }
+        if (!EMAIL_PATTERN.matcher(mail).matches()) {
+            return new AuthResult(false, "INVALID_EMAIL",
+                    "Địa chỉ email không đúng định dạng.", null, null);
+        }
+        if (!PHONE_PATTERN.matcher(tel).matches()) {
+            return new AuthResult(false, "INVALID_PHONE",
+                    "Số điện thoại phải gồm 10-11 chữ số và bắt đầu bằng 0.", null, null);
+        }
+
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(?) AND user_id <> ?")) {
+                ps.setString(1, mail);
+                ps.setInt(2, userId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        return new AuthResult(false, "EMAIL_EXISTS",
+                                "Địa chỉ email này đã thuộc về tài khoản khác.", null, null);
+                    }
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE users SET full_name = ?, email = ?, phone = ? WHERE user_id = ?")) {
+                ps.setString(1, fName);
+                ps.setString(2, mail);
+                ps.setString(3, tel);
+                ps.setInt(4, userId);
+                if (ps.executeUpdate() != 1) {
+                    return new AuthResult(false, "USER_NOT_FOUND",
+                            "Không tìm thấy tài khoản cần cập nhật.", null, null);
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Lỗi cập nhật hồ sơ cá nhân: " + ex.getMessage(), ex);
+        }
+
+        User updated = findById(userId);
+        SessionManager.updateUserInSessions(updated);
+        return new AuthResult(true, "PROFILE_UPDATED",
+                "Đã cập nhật thông tin cá nhân thành công.", null, updated);
+    }
+
+    /**
+     * Đổi mật khẩu của tài khoản đang đăng nhập và thu hồi các phiên ở thiết bị khác.
+     *
+     * @param userId          Mã người dùng
+     * @param currentPassword Mật khẩu hiện tại
+     * @param newPassword     Mật khẩu mới (tối thiểu 6 ký tự)
+     * @param currentToken    Mã phiên hiện tại được giữ nguyên
+     * @return Đối tượng {@link AuthResult}
+     */
+    public AuthResult changePassword(int userId, String currentPassword,
+                                     String newPassword, String currentToken) {
+        if (PasswordUtils.isBlank(currentPassword) || PasswordUtils.isBlank(newPassword)) {
+            return new AuthResult(false, "INVALID_INPUT",
+                    "Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.", null, null);
+        }
+        if (newPassword.length() < MIN_PASSWORD_LENGTH) {
+            return new AuthResult(false, "WEAK_PASSWORD",
+                    "Mật khẩu mới phải có ít nhất " + MIN_PASSWORD_LENGTH + " ký tự.", null, null);
+        }
+        if (newPassword.equals(currentPassword)) {
+            return new AuthResult(false, "SAME_PASSWORD",
+                    "Mật khẩu mới không được trùng với mật khẩu hiện tại.", null, null);
+        }
+
+        User user = findById(userId);
+        if (user == null) {
+            return new AuthResult(false, "USER_NOT_FOUND",
+                    "Không tìm thấy tài khoản người dùng.", null, null);
+        }
+        if (!PasswordUtils.verifyPassword(currentPassword, user.getPasswordHash())) {
+            return new AuthResult(false, "WRONG_PASSWORD",
+                    "Mật khẩu hiện tại không chính xác.", null, null);
+        }
+
+        String newHash = PasswordUtils.hashPassword(newPassword);
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "UPDATE users SET password_hash = ? WHERE user_id = ?")) {
+            ps.setString(1, newHash);
+            ps.setInt(2, userId);
+            ps.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Lỗi đổi mật khẩu: " + ex.getMessage(), ex);
+        }
+
+        user.setPasswordHash(newHash);
+        SessionManager.invalidateOtherSessions(userId, currentToken);
+        SessionManager.updateUserInSessions(user);
+        return new AuthResult(true, "PASSWORD_CHANGED",
+                "Đổi mật khẩu thành công. Các phiên đăng nhập ở thiết bị khác đã được đăng xuất.", null, user);
     }
 }
 

@@ -1,51 +1,94 @@
-/**
- * CINEHUB — tầng tương tác giao diện (static/js/app.js)
- * Học phần IT3180 - Nhập môn Công nghệ Phần mềm (Nhóm 3 - HUST)
- *
- * Danh tính người dùng do máy chủ xác định qua mã phiên (Authorization: Bearer).
- * Mọi giá trị đưa vào innerHTML đều đi qua escapeHtml() để chặn XSS.
- */
-(function () {
+/* ==========================================================================
+   CineHub Cinema — Frontend Application Controller (Vanilla ES6+)
+   Role-Aware Workspaces (Guest / Customer / Staff / Manager) + Native <dialog>
+   ========================================================================== */
+
+(() => {
     "use strict";
 
-    // =========================================================================
-    // 0. TRẠNG THÁI & TIỆN ÍCH
-    // =========================================================================
+    const TOKEN_KEY = "cinehub_session_token";
+    const ROLE_LABELS = {
+        GUEST: "Khách",
+        CUSTOMER: "Khách hàng",
+        STAFF: "Nhân viên",
+        MANAGER: "Quản lý rạp"
+    };
+    const DEFAULT_VIEW_BY_ROLE = {
+        GUEST: "view-movies",
+        CUSTOMER: "view-movies",
+        STAFF: "view-pos",
+        MANAGER: "view-dashboard"
+    };
+    const PAYMENT_LABELS = {
+        VIETQR: "VietQR",
+        E_WALLET: "Ví điện tử",
+        CARD: "Thẻ quốc tế / POS",
+        CASH: "Tiền mặt"
+    };
+    const STATUS_LABELS = {
+        SHOWING: "Đang chiếu",
+        COMING_SOON: "Sắp chiếu",
+        ENDED: "Ngừng chiếu",
+        AVAILABLE: "Đang bán",
+        OUT_OF_STOCK: "Hết hàng",
+        DISCONTINUED: "Ngừng bán",
+        ISSUED: "Hiệu lực",
+        CHECKED_IN: "Đã soát",
+        CANCELLED: "Đã hủy",
+        PAID: "Đã thanh toán",
+        REFUNDED: "Đã hoàn tiền",
+        ACTIVE: "Hoạt động",
+        LOCKED: "Đã khóa"
+    };
+
     const state = {
-        currentUser: null,
-        token: null,
-        movies: [],          // danh sách phim theo bộ lọc của bảng giờ chiếu
-        allMovies: [],       // toàn bộ phim (lập lịch, sắp chiếu)
+        token: localStorage.getItem(TOKEN_KEY) || "",
+        user: null,
+        activeView: "view-movies",
+
+        movies: [],
+        allMovies: [],
         auditoriums: [],
         showtimes: [],
         combos: [],
+        activeCombos: [],
+        tickets: [],
+        myInvoices: [],
+        dashboardReport: null,
+        users: [],
+
+        // Online booking flow (dedicated view + 3 steps)
+        heroMovieId: null,
+        detailMovieId: null,
+        bookingMovieId: null,
+        bookingStep: 1,
+        bookingDateFilter: "ALL",
         selectedShowtimeId: null,
         seatMap: [],
-        selectedSeatIds: [],
-        comboQuantities: {},
-        holdCountdownTimer: null,
-        holdRemainingSeconds: 0,
-        pos: { showtimeId: null, seatMap: [], selected: [] },
-        timelineDate: null,
-        lastCreatedShowtimeId: null,
-        boardFiltered: false
+        selectedSeatIds: new Set(),
+        heldSeatIds: new Set(),
+        holdExpiresAt: null,
+        holdTimerHandle: null,
+        bookingCombos: {},
+
+        // POS flow (3 steps)
+        posStep: 1,
+        posShowtimeId: null,
+        posSeatMap: [],
+        posSelectedSeatIds: new Set(),
+        posCombos: {},
+
+        // Pending post-auth action
+        pendingAuthAction: null,
+        confirmResolver: null
     };
 
-    const SESSION_KEY = "cinehub.session";
-    const MAX_SEATS = 8;
-    const LOW_SEAT_RATIO = 0.15;
-    const vndFormatter = new Intl.NumberFormat("vi-VN");
-    const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
-    const SEAT_TIER_LABEL = { STANDARD: "Thường", VIP: "VIP", COUPLE: "Ghế đôi" };
-    const PAYMENT_LABEL = {
-        VIETQR: "VietQR", E_WALLET: "Ví điện tử", CARD: "Thẻ", CASH: "Tiền mặt"
-    };
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
+    /* ==================== UTILITIES ==================== */
     const $ = (id) => document.getElementById(id);
+    const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-    function escapeHtml(value) {
-        return String(value === null || value === undefined ? "" : value)
+    function esc(str) {
+        return String(str == null ? "" : str)
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
@@ -53,1468 +96,2417 @@
             .replace(/'/g, "&#39;");
     }
 
-    function formatVnd(amount) {
-        return vndFormatter.format(Math.round(Number(amount) || 0)) + " ₫";
+    function fmtVnd(num) {
+        const val = Math.round(Number(num) || 0);
+        return val.toLocaleString("vi-VN") + " ₫";
     }
 
-    function parseTs(ts) {
-        if (!ts) return null;
-        const d = new Date(String(ts).trim().replace(" ", "T"));
-        return isNaN(d.getTime()) ? null : d;
+    function fmtDateTimeVi(ts) {
+        if (!ts || ts.length < 16) return ts || "—";
+        const y = ts.slice(0, 4), m = ts.slice(5, 7), d = ts.slice(8, 10), hm = ts.slice(11, 16);
+        return `${d}/${m}/${y} · ${hm}`;
     }
 
-    const pad = (n) => String(n).padStart(2, "0");
-
-    function fmtTime(ts) {
-        const d = parseTs(ts);
-        return d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "--:--";
+    function fmtTimeOnly(ts) {
+        return ts && ts.length >= 16 ? ts.slice(11, 16) : "--:--";
     }
 
-    function fmtDate(ts) {
-        const d = parseTs(ts);
-        return d ? `${pad(d.getDate())}/${pad(d.getMonth() + 1)}` : "";
+    function fmtDateVi(isoDate) {
+        if (!isoDate || isoDate.length < 10) return isoDate || "—";
+        return `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}/${isoDate.slice(0, 4)}`;
     }
 
-    function fmtDateTime(ts) {
-        return ts ? `${fmtDate(ts)} ${fmtTime(ts)}` : "";
+    function todayIso() {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     }
 
-    function dayKey(ts) {
-        const d = parseTs(ts);
-        return d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : "";
+    function initialsOf(name) {
+        const clean = String(name || "CH").replace(/\([^)]*\)/g, "").trim();
+        const parts = clean.split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return "CH";
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
-    function dayLabel(key) {
-        const d = new Date(key + "T00:00:00");
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const diff = Math.round((d - today) / 86400000);
-        const base = `${WEEKDAYS[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
-        if (diff === 0) return `Hôm nay · ${base}`;
-        if (diff === 1) return `Ngày mai · ${base}`;
-        if (diff === -1) return `Hôm qua · ${base}`;
-        return base;
+    function showToast(message, type = "info") {
+        const stack = $("toast-container");
+        if (!stack) return;
+        const item = document.createElement("div");
+        item.className = `toast-item is-${type}`;
+        item.textContent = message;
+        stack.appendChild(item);
+        setTimeout(() => {
+            item.style.opacity = "0";
+            item.style.transition = "opacity 0.2s ease";
+            setTimeout(() => item.remove(), 220);
+        }, 4200);
     }
 
-    /** Ô nhập giờ chiếu theo kiểu Việt Nam: "15/11/2026 20:30". */
-    function toViInputValue(ts) {
-        const d = parseTs(ts);
-        return d ? `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}` : "";
-    }
-
-    /** "15/11/2026 20:30" -> "2026-11-15 20:30:00" (định dạng máy chủ nhận); null nếu sai. */
-    function parseViInput(text) {
-        const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*$/.exec(text || "");
-        if (!m) return null;
-        const [dd, mm, yyyy, hh, mi] = m.slice(1).map(Number);
-        const d = new Date(yyyy, mm - 1, dd, hh, mi);
-        if (d.getMonth() !== mm - 1 || d.getDate() !== dd || hh > 23 || mi > 59) return null;
-        return `${yyyy}-${pad(mm)}-${pad(dd)} ${pad(hh)}:${pad(mi)}:00`;
-    }
-
-    function hasRole(...roles) {
-        return !!state.currentUser && roles.includes(state.currentUser.role);
-    }
-
-    function isPhone() {
-        return window.matchMedia("(max-width: 639px)").matches;
-    }
-
-    // -------------------------------------------------------------------------
-    // Chữ lật (split-flap): chỉ ký tự đổi giá trị mới lật
-    // -------------------------------------------------------------------------
-    const flapMemory = new Map();
-
-    function flapMarkup(text, prev) {
-        const chars = Array.from(String(text));
-        const old = prev === undefined ? null : Array.from(String(prev));
-        let flipIndex = 0;
-        return chars.map((ch, i) => {
-            const isSpace = ch === " " || ch === " ";
-            const changed = old !== null && old[i] !== ch && !isSpace;
-            const cls = "g" + (isSpace ? " sp" : "") + (changed ? " is-flipping" : "");
-            const style = changed ? ` style="--i:${flipIndex++}"` : "";
-            return `<span class="${cls}"${style}>${isSpace ? "&nbsp;" : escapeHtml(ch)}</span>`;
-        }).join("");
-    }
-
-    /** Ghi giá trị vào phần tử .flap; key mặc định là id của phần tử. */
-    function flap(el, text, key) {
-        if (!el) return;
-        const k = key || el.id;
-        const prev = k ? flapMemory.get(k) : undefined;
-        const value = String(text);
-        if (prev === value && el.childElementCount) return;
-        el.innerHTML = flapMarkup(value, reduceMotion.matches ? undefined : prev);
-        el.setAttribute("aria-label", value);
-        if (k) flapMemory.set(k, value);
-    }
-
-    function flapStatic(text, key) {
-        const prev = flapMemory.get(key);
-        flapMemory.set(key, String(text));
-        return `<span class="flap" aria-hidden="true">${flapMarkup(text, reduceMotion.matches ? undefined : prev)}</span>`;
-    }
-
-    // -------------------------------------------------------------------------
-    // Thông báo
-    // -------------------------------------------------------------------------
-    function showBanner(message, type) {
-        const banner = $("global-banner");
-        if (!banner) return;
-        banner.textContent = message;
-        banner.className = "toast " + (type || "info");
-        banner.hidden = false;
-        clearTimeout(banner._hideTimer);
-        banner._hideTimer = setTimeout(() => {
-            banner.hidden = true;
-        }, type === "error" ? 8000 : 5000);
-    }
-
-    // =========================================================================
-    // 1. PHIÊN ĐĂNG NHẬP & GỌI API (RBAC)
-    // =========================================================================
-    async function apiFetch(url, options) {
-        const opts = Object.assign({}, options || {});
-        opts.headers = Object.assign({}, opts.headers || {});
+    async function apiFetch(url, options = {}) {
+        const headers = Object.assign({ "Accept": "application/json" }, options.headers || {});
         if (state.token) {
-            opts.headers["Authorization"] = "Bearer " + state.token;
+            headers["Authorization"] = `Bearer ${state.token}`;
         }
-        const resp = await fetch(url, opts);
-        if (resp.status === 401 && state.token) {
-            setSession(null, null);
-            showBanner("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", "error");
+        if (options.body && typeof options.body === "object") {
+            headers["Content-Type"] = "application/json; charset=UTF-8";
+            options = Object.assign({}, options, { body: JSON.stringify(options.body), headers });
+        } else {
+            options = Object.assign({}, options, { headers });
         }
-        return resp;
-    }
-
-    async function readJson(resp, fallback) {
+        const resp = await fetch(url, options);
+        const text = await resp.text();
+        let data;
         try {
-            return await resp.json();
-        } catch (ignored) {
-            return fallback;
+            data = text ? JSON.parse(text) : {};
+        } catch {
+            data = { success: false, message: text || "Phản hồi máy chủ không hợp lệ." };
         }
-    }
-
-    function postJson(url, body) {
-        return apiFetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body || {})
-        });
-    }
-
-    function setSession(user, token) {
-        state.currentUser = user;
-        state.token = token;
-        try {
-            if (user && token) {
-                sessionStorage.setItem(SESSION_KEY, JSON.stringify({ user, token }));
-            } else {
-                sessionStorage.removeItem(SESSION_KEY);
-            }
-        } catch (ignored) {
-            // sessionStorage bị chặn: phiên chỉ tồn tại tới khi tải lại trang
+        if (resp.status === 401 && state.token && !url.includes("/api/auth/login")) {
+            clearSession();
+            showToast("Phiên làm việc đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.", "warning");
         }
-        renderUserPanel();
-        applyRoleVisibility();
+        return { status: resp.status, ok: resp.ok, data };
     }
 
-    function restoreSession() {
-        try {
-            const raw = sessionStorage.getItem(SESSION_KEY);
-            if (raw) {
-                const saved = JSON.parse(raw);
-                state.currentUser = saved.user || null;
-                state.token = saved.token || null;
-            }
-        } catch (ignored) {
-            state.currentUser = null;
-            state.token = null;
+    function setSession(token, user, options = {}) {
+        state.token = token || "";
+        state.user = user || null;
+        if (state.token) {
+            localStorage.setItem(TOKEN_KEY, state.token);
+        } else {
+            localStorage.removeItem(TOKEN_KEY);
         }
-        renderUserPanel();
-        applyRoleVisibility();
+        syncAuthUI(options);
     }
 
-    /** Xác minh phiên đã lưu với máy chủ (máy chủ khởi động lại thì phiên cũ mất hiệu lực). */
-    async function validateSession() {
-        if (!state.token) return;
-        try {
-            const resp = await fetch("/api/auth/me", { headers: { Authorization: "Bearer " + state.token } });
-            if (resp.status === 401) {
-                setSession(null, null);
-                showBanner("Phiên đăng nhập trước đã hết hạn. Vui lòng đăng nhập lại.", "info");
-                return;
-            }
-            const data = await readJson(resp, null);
-            if (data && data.success && data.user) {
-                setSession(data.user, state.token);
-            }
-        } catch (ignored) {
-            // Mất kết nối: giữ phiên, lần gọi API sau sẽ kiểm tra lại
-        }
+    function clearSession() {
+        state.token = "";
+        state.user = null;
+        localStorage.removeItem(TOKEN_KEY);
+        stopHoldTimer();
+        state.heldSeatIds.clear();
+        state.selectedSeatIds.clear();
+        state.bookingStep = 1;
+        state.posStep = 1;
+        syncAuthUI();
+        navigateTo(DEFAULT_VIEW_BY_ROLE.GUEST);
     }
 
-    function renderUserPanel() {
-        const u = state.currentUser;
-        const pill = $("current-role-pill");
-        pill.textContent = u ? roleLabel(u.role) : "KHÁCH";
-        pill.dataset.role = u ? u.role : "";
-        const nameEl = $("current-user-name");
-        nameEl.textContent = u ? u.fullName.replace(/\s*\(.*\)\s*$/, "") : "Chưa đăng nhập";
-        nameEl.title = u ? u.fullName : "";
-        $("btn-logout").hidden = !u;
-        $("btn-open-login").hidden = !!u;
-        document.querySelectorAll("[data-quick-login]").forEach((c) => {
-            const on = !!u && c.dataset.quickLogin.split(":")[0] === u.username;
-            c.classList.toggle("is-active", on);
-            c.setAttribute("aria-pressed", String(on));
-        });
-        if (u) {
-            const nameInput = $("cust-name-input");
-            const phoneInput = $("cust-phone-input");
-            if (!nameInput.value) nameInput.value = u.fullName.replace(/\s*\(.*\)\s*$/, "");
-            if (!phoneInput.value && u.phone) phoneInput.value = u.phone;
-        }
+    function currentRole() {
+        return state.user && state.user.role ? state.user.role.toUpperCase() : "GUEST";
     }
 
-    function roleLabel(role) {
-        return { MANAGER: "QUẢN LÝ", STAFF: "NHÂN VIÊN", CUSTOMER: "KHÁCH HÀNG" }[role] || role;
-    }
-
-    /** Ẩn tab không thuộc quyền (máy chủ vẫn kiểm tra quyền độc lập). */
-    function applyRoleVisibility() {
-        let activeHidden = false;
-        document.querySelectorAll(".tab[data-roles]").forEach((btn) => {
-            const visible = hasRole(...btn.dataset.roles.split(","));
-            btn.hidden = !visible;
-            if (!visible && btn.getAttribute("aria-selected") === "true") activeHidden = true;
-        });
-        if (activeHidden) activateTab("tab-booking");
-    }
-
-    function requireLoginUi(message) {
-        if (state.currentUser) return true;
-        showBanner(message || "Vui lòng đăng nhập để tiếp tục.", "error");
-        const loginModal = $("login-modal");
-        if (loginModal && !loginModal.open) loginModal.showModal();
-        return false;
-    }
-
-    async function performLogin(username, password) {
-        try {
-            const resp = await fetch("/api/auth/login", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username, password })
-            });
-            const data = await readJson(resp, { success: false, message: "Máy chủ trả về dữ liệu không hợp lệ." });
-            if (!data.success) {
-                showBanner(data.message, "error");
-                return false;
-            }
-            if (state.token && state.token !== data.token) {
-                await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-            }
-            resetCart();
-            $("cust-name-input").value = "";
-            $("cust-phone-input").value = "";
-            setSession(data.user, data.token);
-            showBanner(data.message, "success");
-            await loadSeatMap(state.selectedShowtimeId);
-            await refreshActiveTab();
-            return true;
-        } catch (err) {
-            showBanner("Không kết nối được máy chủ: " + err.message, "error");
+    function validateForm(form) {
+        form.classList.add("was-submitted");
+        if (!form.checkValidity()) {
+            const firstInvalid = form.querySelector(":invalid");
+            if (firstInvalid) firstInvalid.focus();
             return false;
         }
-    }
-
-    async function performLogout() {
-        try {
-            await apiFetch("/api/auth/logout", { method: "POST" });
-        } catch (ignored) {
-            // vẫn xóa phiên phía trình duyệt
-        }
-        resetCart();
-        $("cust-name-input").value = "";
-        $("cust-phone-input").value = "";
-        setSession(null, null);
-        showBanner("Đã đăng xuất.", "info");
-        await loadSeatMap(state.selectedShowtimeId);
-    }
-
-    function resetCart() {
-        state.selectedSeatIds = [];
-        state.comboQuantities = {};
-        clearInterval(state.holdCountdownTimer);
-        $("hold-timer-badge").hidden = true;
-        renderBookingCombos();
-        updateCartTotals();
-    }
-
-    // =========================================================================
-    // 2. TAB, HỘP THOẠI, KIỂM TRA BIỂU MẪU
-    // =========================================================================
-    function activateTab(panelId) {
-        document.querySelectorAll(".tab").forEach((tab) => {
-            const on = tab.dataset.tab === panelId;
-            tab.setAttribute("aria-selected", String(on));
-            tab.tabIndex = on ? 0 : -1;
-        });
-        document.querySelectorAll(".tab-panel").forEach((panel) => {
-            const on = panel.id === panelId;
-            panel.hidden = !on;
-            panel.classList.toggle("is-active", on);
-        });
-        refreshActiveTab();
-    }
-
-    async function refreshActiveTab() {
-        const active = document.querySelector(".tab[aria-selected='true']");
-        const id = active ? active.dataset.tab : "tab-booking";
-        if (id === "tab-pos") await populatePosForm();
-        if (id === "tab-schedule") renderTimeline();
-        if (id === "tab-checkin") await loadDashboardAndTickets();
-    }
-
-    function initTabs() {
-        const tabs = Array.from(document.querySelectorAll(".tab"));
-        tabs.forEach((tab) => {
-            tab.addEventListener("click", () => activateTab(tab.dataset.tab));
-            tab.addEventListener("keydown", (e) => {
-                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-                const visible = tabs.filter((t) => !t.hidden);
-                const idx = visible.indexOf(tab);
-                const next = visible[(idx + (e.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length];
-                next.focus();
-                activateTab(next.dataset.tab);
-            });
-        });
-    }
-
-    function initDialogs() {
-        const ticketModal = $("ticket-modal");
-        const loginModal = $("login-modal");
-        $("btn-close-ticket-modal").addEventListener("click", () => ticketModal.close());
-        $("btn-done-ticket-modal").addEventListener("click", () => ticketModal.close());
-        $("btn-open-login").addEventListener("click", () => {
-            loginModal.showModal();
-            $("login-username-input").focus();
-        });
-        $("btn-close-login-modal").addEventListener("click", () => loginModal.close());
-        $("btn-cancel-login-modal").addEventListener("click", () => loginModal.close());
-        [ticketModal, loginModal].forEach((dlg) => {
-            dlg.addEventListener("click", (e) => {
-                if (e.target === dlg) dlg.close();
-            });
-        });
-    }
-
-    function initFormValidation() {
-        document.querySelectorAll("form.validated-form").forEach((form) => {
-            const sync = (input, invalid) => {
-                input.classList.toggle("user-invalid-fallback", invalid);
-                input.setAttribute("aria-invalid", String(invalid));
-                const err = input.parentElement ? input.parentElement.querySelector(".error-msg") : null;
-                if (err) {
-                    if (!err.id) err.id = "err-" + (input.id || Math.random().toString(36).slice(2));
-                    if (invalid) input.setAttribute("aria-describedby", err.id);
-                    else input.removeAttribute("aria-describedby");
-                }
-            };
-            form.querySelectorAll("input, select").forEach((input) => {
-                input.addEventListener("blur", () => {
-                    if (input.value) sync(input, !input.checkValidity());
-                });
-                input.addEventListener("input", () => {
-                    if (input.getAttribute("aria-invalid") === "true") sync(input, !input.checkValidity());
-                });
-                input.addEventListener("invalid", () => sync(input, true));
-            });
-        });
-    }
-
-    function formValid(form) {
-        if (form.checkValidity()) return true;
-        const firstBad = form.querySelector(":invalid");
-        if (firstBad) firstBad.focus();
-        return false;
-    }
-
-    // =========================================================================
-    // 3. TẢI DỮ LIỆU
-    // =========================================================================
-    async function loadInitialData() {
-        await Promise.all([
-            loadMovies("", "SHOWING"),
-            loadAllMovies(),
-            loadAuditoriums(),
-            loadShowtimes(),
-            loadCombos()
-        ]);
-        if (state.showtimes.length > 0 && !state.selectedShowtimeId) {
-            const now = Date.now();
-            const upcoming = state.showtimes.find((s) => {
-                const start = parseTs(s.startTime);
-                return start && start.getTime() > now && s.availableSeats > 0;
-            });
-            state.selectedShowtimeId = (upcoming || state.showtimes[0]).showtimeId;
-            renderBoard();
-            await loadSeatMap(state.selectedShowtimeId);
-        }
-        await refreshActiveTab();
-    }
-
-    async function loadMovies(keyword, status) {
-        const q = new URLSearchParams({ keyword: keyword || "", status: status || "ALL" });
-        const resp = await apiFetch("/api/movies?" + q.toString());
-        state.movies = await readJson(resp, []);
-        state.boardFiltered = !!(keyword && keyword.trim()) || (status && status !== "ALL" && status !== "SHOWING");
-        renderBoard();
-    }
-
-    async function loadAllMovies() {
-        const resp = await apiFetch("/api/movies?status=ALL");
-        state.allMovies = await readJson(resp, []);
-        populateScheduleSelects();
-        renderComingSoon();
-    }
-
-    async function loadAuditoriums() {
-        const resp = await apiFetch("/api/auditoriums");
-        state.auditoriums = await readJson(resp, []);
-        populateScheduleSelects();
-    }
-
-    async function loadShowtimes() {
-        const resp = await apiFetch("/api/showtimes");
-        state.showtimes = await readJson(resp, []);
-        renderBoard();
-        renderComingSoon();
-        renderShowtimesTable();
-        populateTimelineDates();
-        renderTimeline();
-    }
-
-    async function loadCombos() {
-        const resp = await apiFetch("/api/combos");
-        state.combos = await readJson(resp, []);
-        renderBookingCombos();
-        renderCombosTable();
-        updateCartTotals();
-    }
-
-    // =========================================================================
-    // 4. BẢNG GIỜ CHIẾU
-    // =========================================================================
-    function showtimeStatus(s) {
-        const now = Date.now();
-        const start = parseTs(s.startTime);
-        const end = parseTs(s.endTime);
-        if (end && end.getTime() < now) return { cls: "status-past", text: "Đã chiếu" };
-        if (start && start.getTime() <= now) return { cls: "status-past", text: "Đang chiếu" };
-        if (s.availableSeats <= 0) return { cls: "status-out", text: "Hết vé" };
-        if (s.totalSeats && s.availableSeats / s.totalSeats <= LOW_SEAT_RATIO) return { cls: "status-low", text: "Sắp hết" };
-        return { cls: "status-ok", text: "Đang bán" };
-    }
-
-    function roomShort(name) {
-        const m = /Phòng\s*(\d+)\s*-\s*([^\s]+)/i.exec(name || "");
-        return m ? `${m[1]} ${m[2]}` : (name || "");
-    }
-
-    function renderBoard() {
-        const list = $("showtime-board");
-        if (!list) return;
-        const allowed = new Set(state.movies.map((m) => m.movieId));
-        const rows = state.showtimes.filter((s) => allowed.has(s.movieId));
-
-        if (rows.length === 0) {
-            list.innerHTML = `<li class="board-empty">${state.showtimes.length === 0
-                ? "Chưa có suất chiếu nào được mở bán."
-                : "Không có suất chiếu nào khớp bộ lọc."}</li>`;
-            return;
-        }
-
-        let html = "";
-        let currentDay = null;
-        rows.forEach((s) => {
-            const key = dayKey(s.startTime);
-            if (key !== currentDay) {
-                currentDay = key;
-                html += `<li class="board-day" aria-hidden="true">${escapeHtml(dayLabel(key))}</li>`;
-            }
-            const st = showtimeStatus(s);
-            const movie = state.allMovies.find((m) => m.movieId === s.movieId) || {};
-            const selected = s.showtimeId === state.selectedShowtimeId;
-            const time = fmtTime(s.startTime);
-            const label = `${time} ${dayLabel(key)}, ${s.movieTitle}, ${s.auditoriumName}, còn ${s.availableSeats} ghế, ${st.text}`;
-            html += `
-                <li>
-                    <button type="button" class="board-row" data-st-id="${s.showtimeId}"
-                            aria-current="${selected}" aria-label="${escapeHtml(label)}">
-                        ${flapStatic(time, "bt-time-" + s.showtimeId)}
-                        <span class="bt-film">
-                            <span class="bt-title" title="${escapeHtml(s.movieTitle)}">${escapeHtml(s.movieTitle)}</span>
-                            <span class="bt-sub"><span class="bt-room">${escapeHtml(roomShort(s.auditoriumName))}</span><span class="age">${escapeHtml(s.ageRating || movie.ageRating || "")}</span>${escapeHtml(s.durationMinutes)} phút</span>
-                        </span>
-                        <span class="bt-seats">${flapStatic(String(s.availableSeats), "bt-seats-" + s.showtimeId)}</span>
-                        <span class="status ${st.cls}">${escapeHtml(st.text)}</span>
-                    </button>
-                </li>`;
-        });
-        list.innerHTML = html;
-
-        list.querySelectorAll(".board-row").forEach((btn) => {
-            btn.addEventListener("click", () => selectShowtime(parseInt(btn.dataset.stId, 10)));
-        });
-    }
-
-    function renderComingSoon() {
-        const box = $("coming-soon-strip");
-        if (!box) return;
-        const withShows = new Set(state.showtimes.map((s) => s.movieId));
-        const soon = state.allMovies.filter((m) => m.status === "COMING_SOON" || (m.status === "SHOWING" && !withShows.has(m.movieId)));
-        if (soon.length === 0) {
-            box.hidden = true;
-            return;
-        }
-        box.hidden = false;
-        box.innerHTML = `<h3>Sắp chiếu</h3><ul>${soon.map((m) => `
-            <li><span>${escapeHtml(m.title)} <span class="age">${escapeHtml(m.ageRating)}</span></span>
-            <span>${m.status === "COMING_SOON" ? "Khởi chiếu " + escapeHtml(fmtDate(m.releaseDate + " 00:00:00")) : "Chưa có suất"}</span></li>`).join("")}</ul>`;
-    }
-
-    function tickClock() {
-        const now = new Date();
-        flap($("board-clock"), `${pad(now.getHours())}:${pad(now.getMinutes())}`);
-    }
-
-    async function selectShowtime(id) {
-        if (state.selectedShowtimeId !== id) {
-            state.selectedSeatIds = [];
-            clearInterval(state.holdCountdownTimer);
-            $("hold-timer-badge").hidden = true;
-        }
-        state.selectedShowtimeId = id;
-        renderBoard();
-        await loadSeatMap(id);
-        if (isPhone()) goStep(2);
-    }
-
-    // =========================================================================
-    // 5. SƠ ĐỒ GHẾ (dùng chung cho đặt vé online và bán tại quầy)
-    // =========================================================================
-    function seatStateText(s, opts) {
-        if (opts.selected.includes(s.showtimeSeatId)) return "đang chọn";
-        if (s.status === "BOOKED") return "đã bán";
-        if (s.status === "HELD") return s.heldByUserId === opts.myId ? "bạn đang giữ" : "người khác đang giữ";
-        return "còn trống";
-    }
-
-    function renderSeatMap(container, seats, opts) {
-        if (!container) return;
-        if (!seats || seats.length === 0) {
-            container.innerHTML = `<p class="empty">Chưa có sơ đồ ghế cho suất này.</p>`;
-            return;
-        }
-        const rows = {};
-        seats.forEach((s) => {
-            (rows[s.rowLabel] = rows[s.rowLabel] || []).push(s);
-        });
-
-        const seatBtn = (s) => {
-            const isSel = opts.selected.includes(s.showtimeSeatId);
-            const heldByOther = s.status === "HELD" && s.heldByUserId !== opts.myId;
-            const isMine = s.status === "HELD" && s.heldByUserId === opts.myId && !isSel;
-            const disabled = s.status === "BOOKED" || heldByOther;
-            const cls = ["seat", "tier-" + s.seatType];
-            if (isSel) cls.push("is-selected");
-            if (isMine) cls.push("is-mine");
-            if (heldByOther) cls.push("is-held");
-            if (s.status === "BOOKED") cls.push("is-booked");
-            const label = `Ghế ${s.seatCode}, ${SEAT_TIER_LABEL[s.seatType] || s.seatType}, ${formatVnd(s.finalPrice)}, ${seatStateText(s, opts)}`;
-            return `<button type="button" class="${cls.join(" ")}" data-ss-id="${s.showtimeSeatId}"
-                        aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"
-                        ${disabled ? "disabled" : `aria-pressed="${isSel}"`}>${escapeHtml(s.seatCode)}</button>`;
-        };
-
-        container.innerHTML = Object.keys(rows).sort().map((rowLabel) => {
-            const list = rows[rowLabel].slice().sort((a, b) => a.seatNumber - b.seatNumber);
-            let inner = "";
-            for (let i = 0; i < list.length; i++) {
-                const s = list[i];
-                const next = list[i + 1];
-                if (s.seatType === "COUPLE" && next && next.seatType === "COUPLE") {
-                    inner += `<span class="seat-pair">${seatBtn(s)}${seatBtn(next)}</span>`;
-                    i++;
-                } else {
-                    inner += seatBtn(s);
-                }
-            }
-            return `<div class="seat-row"><span class="row-label" aria-hidden="true">${escapeHtml(rowLabel)}</span>${inner}<span class="row-label" aria-hidden="true">${escapeHtml(rowLabel)}</span></div>`;
-        }).join("");
-
-        container.querySelectorAll("button.seat:not([disabled])").forEach((btn) => {
-            btn.addEventListener("click", () => opts.onToggle(parseInt(btn.dataset.ssId, 10)));
-        });
-    }
-
-    function toggleIn(list, id) {
-        const idx = list.indexOf(id);
-        if (idx >= 0) {
-            list.splice(idx, 1);
-            return true;
-        }
-        if (list.length >= MAX_SEATS) {
-            showBanner(`Mỗi giao dịch chọn tối đa ${MAX_SEATS} ghế.`, "error");
-            return false;
-        }
-        list.push(id);
         return true;
     }
 
-    async function loadSeatMap(showtimeId) {
-        if (!showtimeId) return;
-        const resp = await apiFetch("/api/booking/seats?showtimeId=" + showtimeId);
-        state.seatMap = await readJson(resp, []);
-        const st = state.showtimes.find((s) => s.showtimeId === showtimeId);
-        if (st) {
-            $("selected-movie-heading").textContent = st.movieTitle;
-            $("selected-showtime-meta").textContent =
-                `${st.auditoriumName} · ${dayLabel(dayKey(st.startTime))} · ${fmtTime(st.startTime)}–${fmtTime(st.endTime)} (đã gồm 15 phút dọn phòng) · ${st.ageRating || ""} · giá gốc ${formatVnd(st.basePrice)}`;
-            $("cart-showtime-label").textContent = `${fmtTime(st.startTime)} ${fmtDate(st.startTime)} · ${roomShort(st.auditoriumName)}`;
-            const boardSeats = document.querySelector(`.board-row[data-st-id="${showtimeId}"] .bt-seats .flap`);
-            const freeNow = state.seatMap.filter((s) => s.status === "AVAILABLE").length;
-            if (boardSeats && freeNow !== st.availableSeats) {
-                st.availableSeats = freeNow;
-                renderBoard();
-            }
-        }
-        // Bỏ chọn những ghế vừa bị người khác giữ hoặc đã bán
-        const myId = state.currentUser ? state.currentUser.userId : null;
-        state.selectedSeatIds = state.selectedSeatIds.filter((id) => {
-            const s = state.seatMap.find((x) => x.showtimeSeatId === id);
-            return s && (s.status === "AVAILABLE" || (s.status === "HELD" && s.heldByUserId === myId));
-        });
-        // Ghế chính mình đang giữ (ví dụ sau khi tải lại trang) luôn nằm trong giỏ, kèm đồng hồ giữ chỗ
-        const mine = state.seatMap.filter((s) => s.status === "HELD" && myId !== null && s.heldByUserId === myId);
-        mine.forEach((s) => {
-            if (!state.selectedSeatIds.includes(s.showtimeSeatId) && state.selectedSeatIds.length < MAX_SEATS) {
-                state.selectedSeatIds.push(s.showtimeSeatId);
-            }
-        });
-        if (mine.length && $("hold-timer-badge").hidden) {
-            const until = Math.min(...mine.map((s) => (parseTs(s.lockedUntil) || new Date()).getTime()));
-            const left = Math.round((until - Date.now()) / 1000);
-            if (left > 0) startHoldCountdown(left);
-        }
-        renderSeatGrid();
-        renderLegendPrices();
-        updateCartTotals();
+    /* ==================== NATIVE <dialog> HELPERS ==================== */
+    function openDialog(id) {
+        const dlg = $(id);
+        if (dlg && !dlg.open) dlg.showModal();
     }
 
-    function renderSeatGrid() {
-        renderSeatMap($("seat-grid-container"), state.seatMap, {
-            selected: state.selectedSeatIds,
-            myId: state.currentUser ? state.currentUser.userId : null,
-            onToggle: (id) => {
-                if (toggleIn(state.selectedSeatIds, id)) {
-                    renderSeatGrid();
-                    updateCartTotals();
-                    const btn = document.querySelector(`#seat-grid-container [data-ss-id="${id}"]`);
-                    if (btn) btn.focus();
+    function closeDialog(id) {
+        const dlg = $(id);
+        if (dlg && dlg.open) dlg.close();
+    }
+
+    function confirmDialog(title, message, okLabel = "Xác nhận") {
+        $("confirm-modal-title").textContent = title;
+        $("confirm-modal-message").textContent = message;
+        $("btn-confirm-ok").textContent = okLabel;
+        openDialog("confirm-modal");
+        return new Promise((resolve) => {
+            state.confirmResolver = resolve;
+        });
+    }
+
+    function resolveConfirm(answer) {
+        closeDialog("confirm-modal");
+        if (state.confirmResolver) {
+            const fn = state.confirmResolver;
+            state.confirmResolver = null;
+            fn(answer);
+        }
+    }
+
+    /* ==================== QR RENDERER (CDN + DETERMINISTIC SVG FALLBACK) ==================== */
+    function renderQrInto(container, payload) {
+        container.innerHTML = "";
+        if (window.QRCode) {
+            try {
+                new window.QRCode(container, {
+                    text: payload,
+                    width: 128,
+                    height: 128,
+                    colorDark: "#090C12",
+                    colorLight: "#FFFFFF",
+                    correctLevel: window.QRCode.CorrectLevel.M
+                });
+                return;
+            } catch {
+                // fallback below
+            }
+        }
+        // Deterministic 21x21 QR-like visual matrix fallback when offline
+        const size = 21;
+        let hash = 2166136261;
+        for (let i = 0; i < payload.length; i++) {
+            hash ^= payload.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        const cells = [];
+        const isFinder = (r, c) =>
+            (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+        for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+                let on = false;
+                if (isFinder(r, c)) {
+                    const lr = r < 7 ? r : r - (size - 7);
+                    const lc = c < 7 ? c : c - (size - 7);
+                    on = lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
+                } else {
+                    hash ^= (r * 31 + c * 17);
+                    hash = Math.imul(hash, 2654435761);
+                    on = ((hash >>> 24) & 1) === 1;
                 }
+                if (on) cells.push(`<rect x="${c}" y="${r}" width="1" height="1"/>`);
             }
-        });
+        }
+        container.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="128" height="128" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><g fill="#090C12">${cells.join("")}</g></svg>`;
     }
 
-    // =========================================================================
-    // 6. GIỎ HÀNG (cuống vé)
-    // =========================================================================
-    function renderBookingCombos() {
-        const listEl = $("booking-combo-list");
-        if (!listEl) return;
-        const active = state.combos.filter((c) => c.status === "AVAILABLE" && c.stockQuantity > 0);
-        if (active.length === 0) {
-            listEl.innerHTML = `<li class="combo-item"><small>Hiện chưa có combo đang bán.</small></li>`;
+    /* ==================== ROLE-AWARE NAVIGATION ==================== */
+    function syncAuthUI(options = {}) {
+        const role = currentRole();
+        const isAuth = Boolean(state.user);
+
+        $("guest-actions").hidden = isAuth;
+        $("user-menu").hidden = !isAuth;
+
+        if (isAuth) {
+            $("header-user-avatar").textContent = initialsOf(state.user.fullName);
+            $("header-user-name").textContent = state.user.fullName;
+            $("header-user-role").textContent = ROLE_LABELS[role] || role;
+            if (!$("cust-name-input").value) $("cust-name-input").value = state.user.fullName || "";
+            if (!$("cust-phone-input").value) $("cust-phone-input").value = state.user.phone || "";
+            syncProfileForm();
+        }
+
+        $$("#primary-nav .nav-link").forEach((btn) => {
+            const allowed = (btn.dataset.roles || "").split(",").map((r) => r.trim());
+            btn.hidden = !allowed.includes(role);
+        });
+
+        // Verify active view is still allowed for current role (skip when caller will navigate explicitly)
+        if (options.autoNavigate !== false) {
+            const allowedViews = $$("#primary-nav .nav-link:not([hidden])").map((b) => b.dataset.view);
+            if (role === "GUEST" || role === "CUSTOMER") allowedViews.push("view-booking");
+            if (isAuth) allowedViews.push("view-profile");
+            if (!allowedViews.includes(state.activeView)) {
+                navigateTo(DEFAULT_VIEW_BY_ROLE[role] || "view-movies", { skipHistory: true });
+            }
+        }
+    }
+
+    function runViewTransition(domUpdate, focusEl = null, instant = false) {
+        const applyFocus = () => {
+            if (focusEl && typeof focusEl.focus === "function") {
+                focusEl.focus({ preventScroll: true });
+            }
+        };
+        if (instant || !document.startViewTransition) {
+            domUpdate();
+            applyFocus();
             return;
         }
-        listEl.innerHTML = active.map((c) => {
-            const qty = state.comboQuantities[c.comboId] || 0;
-            const max = Math.min(10, c.stockQuantity);
-            return `
-                <li class="combo-item">
-                    <span><b>${escapeHtml(c.name)}</b><small>${escapeHtml(c.itemsIncluded)} · ${escapeHtml(formatVnd(c.price))}</small></span>
-                    <span class="stepper" role="group" aria-label="Số lượng ${escapeHtml(c.name)}">
-                        <button type="button" data-combo-step="-1" data-combo-id="${c.comboId}" aria-label="Bớt một" ${qty <= 0 ? "disabled" : ""}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
-                        <output aria-live="polite">${qty}</output>
-                        <button type="button" data-combo-step="1" data-combo-id="${c.comboId}" aria-label="Thêm một" ${qty >= max ? "disabled" : ""}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
-                    </span>
-                </li>`;
-        }).join("");
-        listEl.querySelectorAll("[data-combo-step]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const id = parseInt(btn.dataset.comboId, 10);
-                const c = state.combos.find((x) => x.comboId === id);
-                const max = c ? Math.min(10, c.stockQuantity) : 10;
-                const next = (state.comboQuantities[id] || 0) + parseInt(btn.dataset.comboStep, 10);
-                state.comboQuantities[id] = Math.max(0, Math.min(max, next));
-                renderBookingCombos();
-                updateCartTotals();
-                const again = listEl.querySelector(`[data-combo-id="${id}"][data-combo-step="${btn.dataset.comboStep}"]`);
-                if (again && !again.disabled) again.focus();
+        try {
+            const transition = document.startViewTransition(() => {
+                domUpdate();
             });
-        });
+            transition.finished.finally(applyFocus);
+        } catch {
+            domUpdate();
+            applyFocus();
+        }
     }
 
-    function updateCartTotals() {
-        const chosen = state.seatMap.filter((s) => state.selectedSeatIds.includes(s.showtimeSeatId));
-        const seatTotal = chosen.reduce((acc, s) => acc + s.finalPrice, 0);
-        let comboTotal = 0;
-        state.combos.forEach((c) => {
-            comboTotal += c.price * (state.comboQuantities[c.comboId] || 0);
+    function getSelectedRadioValue(name, fallback) {
+        const checked = document.querySelector(`input[name="${name}"]:checked`);
+        return checked ? checked.value : fallback;
+    }
+
+    function navigateTo(viewId, options = {}) {
+        const target = $(viewId);
+        if (!target) return;
+        const prevView = state.activeView;
+        state.activeView = viewId;
+
+        const updateDom = () => {
+            $$(".app-view").forEach((sec) => {
+                const active = sec.id === viewId;
+                sec.hidden = !active;
+                sec.classList.toggle("is-active", active);
+            });
+
+            // Highlight "Phim & Đặt vé" when inside the dedicated booking page
+            const navMatchView = viewId === "view-booking" ? "view-movies" : viewId;
+            $$("#primary-nav .nav-link").forEach((btn) => {
+                const active = btn.dataset.view === navMatchView;
+                btn.classList.toggle("is-active", active);
+                if (active) btn.setAttribute("aria-current", "page");
+                else btn.removeAttribute("aria-current");
+            });
+
+            $("primary-nav").classList.remove("is-open");
+            $("btn-nav-toggle").setAttribute("aria-expanded", "false");
+            window.scrollTo({ top: 0, behavior: "instant" });
+        };
+
+        const focusTarget = viewId === "view-booking" ? $("booking-heading")
+            : viewId === "view-pos" ? $("pos-heading") : null;
+        runViewTransition(updateDom, focusTarget, options.instant || prevView === viewId);
+
+        // Sync browser history hash for dedicated booking page
+        if (!options.skipHistory) {
+            const nextHash = options.pushHash || (viewId === "view-movies" ? "#home" : `#${viewId.replace("view-", "")}`);
+            if (window.location.hash !== nextHash) {
+                history.pushState({ viewId, bookingMovieId: state.bookingMovieId }, "", nextHash);
+            }
+        }
+
+        // Trigger fresh data loading per view
+        if (viewId === "view-movies") {
+            loadPublicCatalog();
+        } else if (viewId === "view-my-tickets") {
+            loadMyTicketsAndInvoices();
+        } else if (viewId === "view-dashboard") {
+            loadDashboardReport();
+        } else if (viewId === "view-pos") {
+            loadPosWorkspace();
+        } else if (viewId === "view-checkin") {
+            loadAllTickets();
+            setTimeout(() => $("qr-code-input")?.focus(), 80);
+        } else if (viewId === "view-schedule") {
+            loadScheduleWorkspace();
+        } else if (viewId === "view-combos") {
+            loadCombosAdmin();
+        } else if (viewId === "view-users") {
+            loadUsersAdmin();
+        } else if (viewId === "view-profile") {
+            syncProfileForm();
+        }
+    }
+
+    /* ==================== AUTH MODAL (LOGIN & REGISTER) ==================== */
+    function openAuthModal(mode = "login", notice = "", onSuccess = null) {
+        state.pendingAuthAction = onSuccess;
+        switchAuthMode(mode);
+        const noticeEl = $("auth-context-notice");
+        if (notice) {
+            noticeEl.textContent = notice;
+            noticeEl.hidden = false;
+        } else {
+            noticeEl.hidden = true;
+        }
+        $("login-error-banner").hidden = true;
+        $("register-error-banner").hidden = true;
+        openDialog("auth-modal");
+    }
+
+    function switchAuthMode(mode) {
+        const isLogin = mode === "login";
+        $("auth-tab-login").classList.toggle("is-active", isLogin);
+        $("auth-tab-login").setAttribute("aria-selected", String(isLogin));
+        $("auth-tab-register").classList.toggle("is-active", !isLogin);
+        $("auth-tab-register").setAttribute("aria-selected", String(!isLogin));
+        $("login-dialog-form").hidden = !isLogin;
+        $("register-dialog-form").hidden = isLogin;
+        $("auth-modal-title").textContent = isLogin ? "Đăng nhập CineHub" : "Đăng ký tài khoản thành viên";
+    }
+
+    async function handleLoginSubmit(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const errBox = $("login-error-banner");
+        errBox.hidden = true;
+
+        const { data } = await apiFetch("/api/auth/login", {
+            method: "POST",
+            body: {
+                username: $("login-username-input").value.trim(),
+                password: $("login-password-input").value
+            }
         });
+        if (!data.success) {
+            errBox.textContent = data.message || "Đăng nhập thất bại.";
+            errBox.hidden = false;
+            return;
+        }
+
+        setSession(data.token, data.user, { autoNavigate: false });
+        form.reset();
+        form.classList.remove("was-submitted");
+        closeDialog("auth-modal");
+        showToast(data.message || `Xin chào ${data.user.fullName}!`, "success");
+
+        const pending = state.pendingAuthAction;
+        state.pendingAuthAction = null;
+        if (pending && currentRole() === "CUSTOMER") {
+            pending();
+        } else if (currentRole() === "CUSTOMER" && state.activeView === "view-booking") {
+            refreshBookingSeatMap();
+        } else {
+            navigateTo(DEFAULT_VIEW_BY_ROLE[currentRole()] || "view-movies");
+        }
+    }
+
+    async function handleRegisterSubmit(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const errBox = $("register-error-banner");
+        errBox.hidden = true;
+
+        const { data } = await apiFetch("/api/auth/register", {
+            method: "POST",
+            body: {
+                fullName: $("reg-fullname").value.trim(),
+                username: $("reg-username").value.trim(),
+                phone: $("reg-phone").value.trim(),
+                email: $("reg-email").value.trim(),
+                password: $("reg-password").value
+            }
+        });
+        if (!data.success) {
+            errBox.textContent = data.message || "Đăng ký không thành công.";
+            errBox.hidden = false;
+            return;
+        }
+
+        setSession(data.token, data.user, { autoNavigate: false });
+        form.reset();
+        form.classList.remove("was-submitted");
+        closeDialog("auth-modal");
+        showToast(data.message || "Đăng ký tài khoản thành công!", "success");
+
+        const pending = state.pendingAuthAction;
+        state.pendingAuthAction = null;
+        if (pending) pending();
+        else if (state.activeView === "view-booking") refreshBookingSeatMap();
+        else navigateTo("view-movies");
+    }
+
+    async function handleLogout() {
+        await apiFetch("/api/auth/logout", { method: "POST" });
+        clearSession();
+        showToast("Đã đăng xuất an toàn.", "info");
+    }
+
+    /* ==================== PUBLIC CATALOG & ONLINE BOOKING ==================== */
+    async function loadPublicCatalog() {
+        const kw = $("search-movie-kw")?.value.trim() || "";
+        const st = $("filter-movie-status")?.value || "SHOWING";
+        const [mRes, allMRes, sRes, cRes] = await Promise.all([
+            apiFetch(`/api/movies?keyword=${encodeURIComponent(kw)}&status=${encodeURIComponent(st)}`),
+            apiFetch("/api/movies?status=ALL"),
+            apiFetch("/api/showtimes"),
+            apiFetch("/api/combos?activeOnly=true")
+        ]);
+        state.movies = Array.isArray(mRes.data) ? mRes.data : [];
+        state.allMovies = Array.isArray(allMRes.data) ? allMRes.data : [];
+        state.showtimes = Array.isArray(sRes.data) ? sRes.data : [];
+        state.activeCombos = Array.isArray(cRes.data) ? cRes.data : [];
+
+        renderHeroSpotlight();
+        renderMovieCatalog();
+        renderBookingCombos();
+        if (state.bookingMovieId) {
+            renderBookingShowtimes();
+        }
+    }
+
+    function renderHeroSpotlight() {
+        const showing = state.allMovies.filter((m) => m.status === "SHOWING");
+        const featured = showing[0] || state.allMovies[0];
+        if (!featured) return;
+        state.heroMovieId = featured.movieId;
+        $("hero-movie-title").textContent = featured.title;
+        $("hero-age-rating").textContent = featured.ageRating || "P";
+        $("hero-duration").textContent = `${featured.durationMinutes} phút`;
+        $("hero-movie-genre").textContent = `${featured.genre} · Đạo diễn ${featured.director || "Đang cập nhật"}`;
+        $("hero-movie-desc").textContent = featured.description || "Đặt vé trực tuyến dễ dàng, chọn ghế thời gian thực tại CineHub.";
+        $("hero-poster-img").src = featured.posterUrl || "/posters/default.svg";
+        $("hero-poster-img").alt = `Áp phích phim ${featured.title}`;
+    }
+
+    function renderMovieCatalog() {
+        const grid = $("movies-grid");
+        if (!state.movies.length) {
+            grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">Không tìm thấy bộ phim phù hợp với bộ lọc hiện tại.</div>`;
+            return;
+        }
+        grid.innerHTML = state.movies.map((m) => {
+            const count = state.showtimes.filter((s) => s.movieId === m.movieId).length;
+            const statusText = m.status === "COMING_SOON"
+                ? `Khởi chiếu ${fmtDateVi(m.releaseDate)}`
+                : count > 0 ? `${count} suất chiếu đang mở` : "Chưa có suất chiếu";
+            const statusCls = m.status === "COMING_SOON" || count === 0 ? "is-soon" : "";
+            const ratingCls = `rating-${esc(m.ageRating || "P")}`;
+            const poster = esc(m.posterUrl || "/posters/default.svg");
+            return `
+                <article class="movie-card">
+                    <div class="movie-poster-wrap">
+                        <img src="${poster}" alt="Áp phích ${esc(m.title)}" loading="lazy" width="400" height="600">
+                        ${m.status === "COMING_SOON" ? `<div class="poster-badges"><span></span><span class="badge badge-gold">Sắp chiếu</span></div>` : ""}
+                    </div>
+                    <div class="movie-card-body">
+                        <h3 class="movie-card-title" title="${esc(m.title)}">${esc(m.title)}</h3>
+                        <p class="movie-card-meta">${esc(m.ageRating || "P")} · ${esc(m.genre)} · ${m.durationMinutes} phút</p>
+                        <p class="movie-card-showcount ${statusCls}">${esc(statusText)}</p>
+                        <div class="movie-card-actions">
+                            <button type="button" class="btn btn-primary btn-sm" data-book-movie="${m.movieId}" ${count === 0 ? "disabled" : ""}>
+                                ${count > 0 ? "Đặt vé" : "Sắp mở bán"}
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-detail-movie="${m.movieId}">Chi tiết</button>
+                        </div>
+                    </div>
+                </article>`;
+        }).join("");
+    }
+
+    function openMovieDetail(movieId) {
+        const m = state.allMovies.find((x) => x.movieId === Number(movieId));
+        if (!m) return;
+        state.detailMovieId = m.movieId;
+        const count = state.showtimes.filter((s) => s.movieId === m.movieId).length;
+        $("movie-detail-title").textContent = m.title;
+        $("movie-detail-body").innerHTML = `
+            <div class="detail-grid">
+                <div class="detail-poster">
+                    <img src="${esc(m.posterUrl || "/posters/default.svg")}" alt="${esc(m.title)}">
+                </div>
+                <div>
+                    <div class="hero-eyebrow">
+                        <span class="badge ${m.status === "SHOWING" ? "badge-emerald" : "badge-gold"}">${esc(STATUS_LABELS[m.status] || m.status)}</span>
+                        <span class="hero-meta-pill">${esc(m.ageRating)}</span>
+                        <span class="hero-meta-text">${m.durationMinutes} phút</span>
+                    </div>
+                    <p style="margin:0 0 12px;color:var(--text-secondary)">${esc(m.description || "Đang cập nhật nội dung phim.")}</p>
+                    <ul class="detail-meta-list">
+                        <li><strong>Thể loại:</strong> ${esc(m.genre)}</li>
+                        <li><strong>Đạo diễn:</strong> ${esc(m.director || "Đang cập nhật")}</li>
+                        <li><strong>Diễn viên:</strong> ${esc(m.castList || "Đang cập nhật")}</li>
+                        <li><strong>Khởi chiếu:</strong> ${fmtDateVi(m.releaseDate)}</li>
+                        <li><strong>Suất chiếu hiện có:</strong> ${count} suất đang mở bán</li>
+                    </ul>
+                </div>
+            </div>`;
+        const bookBtn = $("btn-detail-book");
+        bookBtn.disabled = count === 0;
+        bookBtn.textContent = count > 0 ? "Chọn suất & Đặt vé" : "Chưa mở suất chiếu";
+        openDialog("movie-detail-modal");
+    }
+
+    async function openBookingForMovie(movieId, options = {}) {
+        let m = state.allMovies.find((x) => x.movieId === Number(movieId));
+        if (!m) {
+            await loadPublicCatalog();
+            m = state.allMovies.find((x) => x.movieId === Number(movieId));
+        }
+        if (!m) return;
+
+        // Ensure fresh showtimes & combos when entering dedicated booking page
+        if (!state.showtimes.length || !state.activeCombos.length) {
+            const [sRes, cRes] = await Promise.all([
+                apiFetch("/api/showtimes"),
+                apiFetch("/api/combos?activeOnly=true")
+            ]);
+            state.showtimes = Array.isArray(sRes.data) ? sRes.data : [];
+            state.activeCombos = Array.isArray(cRes.data) ? cRes.data : [];
+        }
+
+        state.bookingMovieId = m.movieId;
+        state.bookingStep = 1;
+        state.bookingDateFilter = "ALL";
+        state.selectedSeatIds.clear();
+        state.heldSeatIds.clear();
+        state.bookingCombos = {};
+        stopHoldTimer();
+
+        $("booking-poster-thumb").src = m.posterUrl || "/posters/default.svg";
+        $("booking-heading").textContent = m.title;
+        $("booking-movie-meta").textContent = `${m.genre} · ${m.durationMinutes} phút · Phân loại ${m.ageRating}`;
+        $("rail-booking-movie").textContent = m.title;
+
+        if (state.user) {
+            $("cust-name-input").value = state.user.fullName || "";
+            $("cust-phone-input").value = state.user.phone || "";
+        }
+
+        renderBookingShowtimes();
+        renderBookingCombos();
+        setBookingStep(1, { focus: false, instant: true });
+        navigateTo("view-booking", {
+            pushHash: `#booking/${m.movieId}`,
+            skipHistory: Boolean(options.skipHistory)
+        });
+
+        const movieShows = state.showtimes.filter((s) => s.movieId === m.movieId);
+        if (movieShows.length) {
+            await selectBookingShowtime(movieShows[0].showtimeId);
+        } else {
+            state.selectedShowtimeId = null;
+            $("seat-grid-container").innerHTML = `<p class="muted-text">Phim này hiện chưa có suất chiếu mở bán.</p>`;
+            updateBookingSummary();
+        }
+    }
+
+    function setBookingStep(step, options = {}) {
+        const clamped = Math.max(1, Math.min(3, Number(step) || 1));
+        state.bookingStep = clamped;
+
+        const updateDom = () => {
+            [1, 2, 3].forEach((n) => {
+                const panel = $(`booking-step-${n}`);
+                if (panel) panel.hidden = n !== clamped;
+            });
+            $$("#booking-stepper .step-item").forEach((li) => {
+                const n = Number(li.dataset.stepItem);
+                const btn = li.querySelector(".step-btn");
+                li.classList.toggle("is-active", n === clamped);
+                li.classList.toggle("is-done", n < clamped);
+                if (btn) {
+                    if (n === clamped) btn.setAttribute("aria-current", "step");
+                    else btn.removeAttribute("aria-current");
+                }
+            });
+            $("booking-step-badge").textContent = `Bước ${clamped} / 3`;
+            if (clamped === 3) renderOnlineReviewSummary();
+            updateBookingSummary();
+            if (!options.keepScroll) {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+        };
+
+        const focusTarget = options.focus === false ? null
+            : clamped === 2 ? $("booking-step2-heading")
+            : clamped === 3 ? $("booking-step3-heading")
+            : $("booking-heading");
+        runViewTransition(updateDom, focusTarget, Boolean(options.instant));
+    }
+
+    async function advanceOnlineToStep(targetStep) {
+        if (targetStep === 1) {
+            setBookingStep(1, { focus: true });
+            return;
+        }
+        const ids = Array.from(state.selectedSeatIds);
+        if (!ids.length) {
+            showToast("Vui lòng chọn ít nhất 1 ghế trước khi tiếp tục.", "warning");
+            return;
+        }
+        // Require login before holding seats & moving to F&B / Payment
+        if (!state.user) {
+            openAuthModal(
+                "login",
+                "Đăng nhập hoặc đăng ký tài khoản để hệ thống giữ ghế 5 phút và tiếp tục chọn bắp nước / thanh toán.",
+                () => advanceOnlineToStep(targetStep)
+            );
+            return;
+        }
+        // Ensure seats are actively held (BR03) before moving beyond Step 1
+        const allHeld = ids.every((id) => state.heldSeatIds.has(id));
+        if (!allHeld) {
+            const holdRes = await apiFetch("/api/booking/hold", {
+                method: "POST",
+                body: { showtimeId: state.selectedShowtimeId, seatIds: ids.join(",") }
+            });
+            if (!holdRes.data.success) {
+                showToast(holdRes.data.message || "Không thể giữ ghế đã chọn.", "error");
+                await refreshBookingSeatMap();
+                return;
+            }
+            showToast(holdRes.data.message || "Đã giữ ghế 5 phút.", "success");
+            await refreshBookingSeatMap();
+        }
+        if (state.user) {
+            if (!$("cust-name-input").value) $("cust-name-input").value = state.user.fullName || "";
+            if (!$("cust-phone-input").value) $("cust-phone-input").value = state.user.phone || "";
+        }
+        setBookingStep(targetStep, { focus: true });
+    }
+
+    function renderOnlineReviewSummary() {
+        const box = $("online-review-summary");
+        if (!box) return;
+        const m = state.allMovies.find((x) => x.movieId === state.bookingMovieId);
+        const st = state.showtimes.find((x) => x.showtimeId === state.selectedShowtimeId);
+        const { chosen, comboItems } = computeTotals(state.seatMap, state.selectedSeatIds, state.bookingCombos);
+        const comboText = comboItems.length
+            ? comboItems.map((it) => `${it.qty}× ${it.name}`).join(", ")
+            : "Không chọn bắp nước";
+        box.innerHTML = `
+            <div>
+                <span class="review-cell-label">Phim &amp; Suất chiếu</span>
+                <span class="review-cell-val">${esc(m ? m.title : "—")}<br><span class="muted-text">${st ? `${esc(st.auditoriumName)} · ${fmtDateTimeVi(st.startTime)}` : "—"}</span></span>
+            </div>
+            <div>
+                <span class="review-cell-label">Ghế đã giữ (${chosen.length})</span>
+                <span class="review-cell-val" style="color:var(--accent-gold)">${chosen.length ? esc(chosen.map((s) => `${s.seatCode} (${s.seatType})`).join(", ")) : "—"}</span>
+            </div>
+            <div>
+                <span class="review-cell-label">Combo Bắp nước</span>
+                <span class="review-cell-val">${esc(comboText)}</span>
+            </div>`;
+    }
+
+    function renderBookingShowtimes() {
+        const movieShows = state.showtimes.filter((s) => s.movieId === state.bookingMovieId);
+        const dates = [...new Set(movieShows.map((s) => (s.startTime || "").slice(0, 10)).filter(Boolean))];
+
+        const dateWrap = $("booking-date-pills");
+        dateWrap.innerHTML = [
+            `<button type="button" class="pill-btn ${state.bookingDateFilter === "ALL" ? "is-active" : ""}" data-booking-date="ALL">Tất cả ngày</button>`,
+            ...dates.map((d) => `<button type="button" class="pill-btn ${state.bookingDateFilter === d ? "is-active" : ""}" data-booking-date="${d}">${fmtDateVi(d)}</button>`)
+        ].join("");
+
+        const filtered = state.bookingDateFilter === "ALL"
+            ? movieShows
+            : movieShows.filter((s) => (s.startTime || "").startsWith(state.bookingDateFilter));
+
+        const list = $("booking-showtimes-list");
+        if (!filtered.length) {
+            list.innerHTML = `<p class="muted-text">Chưa có suất chiếu cho ngày đã chọn.</p>`;
+            return;
+        }
+        list.innerHTML = filtered.map((s) => `
+            <button type="button" class="showtime-card-btn ${s.showtimeId === state.selectedShowtimeId ? "is-active" : ""}" data-select-showtime="${s.showtimeId}">
+                <span class="st-time">${fmtTimeOnly(s.startTime)}</span>
+                <span class="st-room">${esc(s.auditoriumName)}</span>
+                <span class="st-foot">
+                    <span>${fmtDateVi((s.startTime || "").slice(0, 10))} · ${fmtVnd(s.basePrice)}</span>
+                    <span class="st-avail">${s.availableSeats}/${s.totalSeats} ghế</span>
+                </span>
+            </button>`).join("");
+    }
+
+    async function selectBookingShowtime(showtimeId) {
+        state.selectedShowtimeId = Number(showtimeId);
+        state.selectedSeatIds.clear();
+        state.heldSeatIds.clear();
+        stopHoldTimer();
+        renderBookingShowtimes();
+
+        const st = state.showtimes.find((x) => x.showtimeId === state.selectedShowtimeId);
+        if (st) {
+            $("selected-showtime-meta").textContent = `${st.auditoriumName} (${st.roomType}) · ${fmtDateTimeVi(st.startTime)}`;
+            $("legend-price-STANDARD").textContent = fmtVnd(st.basePrice);
+            $("legend-price-VIP").textContent = fmtVnd(st.basePrice + 20000);
+            $("legend-price-COUPLE").textContent = fmtVnd(Math.round((st.basePrice * 2.2) / 1000) * 1000);
+        }
+        await refreshBookingSeatMap();
+    }
+
+    async function refreshBookingSeatMap() {
+        if (!state.selectedShowtimeId) return;
+        const { data } = await apiFetch(`/api/booking/seats?showtimeId=${state.selectedShowtimeId}`);
+        state.seatMap = Array.isArray(data) ? data : [];
+
+        // Detect any seats currently held by logged-in user
+        state.heldSeatIds.clear();
+        let earliestExpiry = null;
+        if (state.user) {
+            state.seatMap.forEach((s) => {
+                if (s.status === "HELD" && s.heldByUserId === state.user.userId) {
+                    state.heldSeatIds.add(s.showtimeSeatId);
+                    state.selectedSeatIds.add(s.showtimeSeatId);
+                    if (s.lockedUntil && (!earliestExpiry || s.lockedUntil < earliestExpiry)) {
+                        earliestExpiry = s.lockedUntil;
+                    }
+                }
+            });
+        }
+        if (earliestExpiry && state.heldSeatIds.size > 0) {
+            startHoldTimer(earliestExpiry);
+        } else {
+            stopHoldTimer();
+        }
+        renderSeatGrid($("seat-grid-container"), state.seatMap, state.selectedSeatIds, false);
+        updateBookingSummary();
+    }
+
+    function renderSeatGrid(container, seats, selectedSet, isPos) {
+        if (!seats.length) {
+            container.innerHTML = `<p class="muted-text">Chưa có dữ liệu sơ đồ ghế.</p>`;
+            return;
+        }
+        const byRow = new Map();
+        seats.forEach((s) => {
+            if (!byRow.has(s.rowLabel)) byRow.set(s.rowLabel, []);
+            byRow.get(s.rowLabel).push(s);
+        });
+
+        const myId = state.user ? state.user.userId : -1;
+        let html = "";
+        byRow.forEach((rowSeats, rowLabel) => {
+            html += `<div class="seat-row"><span class="seat-row-label" aria-hidden="true">${esc(rowLabel)}</span>`;
+            rowSeats.forEach((s) => {
+                const isBooked = s.status === "BOOKED";
+                const isHeldMe = s.status === "HELD" && s.heldByUserId === myId && !isPos;
+                const isHeldOther = s.status === "HELD" && !isHeldMe;
+                const isSelected = selectedSet.has(s.showtimeSeatId);
+                const disabled = isBooked || isHeldOther;
+
+                const cls = ["seat-btn", `tier-${s.seatType}`];
+                if (isBooked) cls.push("is-booked");
+                else if (isHeldOther) cls.push("is-held-other");
+                else if (isHeldMe) cls.push("is-held-me");
+                else if (isSelected) cls.push("is-selected");
+
+                const stateText = isBooked ? "Đã bán"
+                    : isHeldOther ? "Đang được người khác giữ"
+                    : isHeldMe ? "Đang giữ cho bạn"
+                    : isSelected ? "Đang chọn" : "Còn trống";
+                const title = `Ghế ${s.seatCode} (${s.seatType}) · ${fmtVnd(s.finalPrice)} · ${stateText}`;
+                html += `<button type="button" class="${cls.join(" ")}" data-seat-id="${s.showtimeSeatId}" data-pos="${isPos ? "1" : "0"}" title="${esc(title)}" aria-label="${esc(title)}" aria-pressed="${isSelected ? "true" : "false"}" ${disabled ? "disabled" : ""}>${esc(s.seatCode)}</button>`;
+            });
+            html += `<span class="seat-row-label" aria-hidden="true">${esc(rowLabel)}</span></div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    function toggleOnlineSeat(seatId) {
+        const seat = state.seatMap.find((s) => s.showtimeSeatId === seatId);
+        if (!seat) return;
+        if (state.heldSeatIds.has(seatId)) {
+            showToast(`Ghế ${seat.seatCode} đang được giữ. Nhấn "Hủy giữ" nếu bạn muốn đổi ghế.`, "info");
+            return;
+        }
+        if (state.selectedSeatIds.has(seatId)) {
+            state.selectedSeatIds.delete(seatId);
+        } else {
+            if (state.selectedSeatIds.size >= 8) {
+                showToast("Mỗi giao dịch được chọn tối đa 8 ghế.", "warning");
+                return;
+            }
+            state.selectedSeatIds.add(seatId);
+        }
+        renderSeatGrid($("seat-grid-container"), state.seatMap, state.selectedSeatIds, false);
+        updateBookingSummary();
+    }
+
+    function renderBookingCombos() {
+        renderComboCardsGrid($("booking-combo-grid"), state.bookingCombos, "online");
+    }
+
+    function renderComboCardsGrid(container, qtyMap, scope) {
+        if (!container) return;
+        if (!state.activeCombos.length) {
+            container.innerHTML = `<div class="empty-state" style="grid-column:1/-1">Hiện chưa có combo bắp nước khả dụng.</div>`;
+            return;
+        }
+        container.innerHTML = state.activeCombos.map((c) => {
+            const qty = qtyMap[c.comboId] || 0;
+            const pickedCls = qty > 0 ? " is-picked" : "";
+            const subLine = qty > 0 ? `Thành tiền: ${fmtVnd(c.price * qty)}` : `Còn ${c.stockQuantity} suất`;
+            return `
+                <article class="combo-card${pickedCls}">
+                    <div class="combo-card-top">
+                        <div>
+                            <span class="badge badge-gold">${esc(c.comboCode || "F&B")}</span>
+                            <h3 class="combo-card-title">${esc(c.name)}</h3>
+                        </div>
+                        <span class="badge ${c.stockQuantity > 10 ? "badge-emerald" : "badge-muted"}">Còn ${c.stockQuantity}</span>
+                    </div>
+                    <p class="combo-card-items">${esc(c.itemsIncluded || "")}</p>
+                    ${c.description ? `<p class="combo-card-desc">${esc(c.description)}</p>` : ""}
+                    <div class="combo-card-foot">
+                        <div>
+                            <span class="combo-card-price">${fmtVnd(c.price)}</span>
+                            <span class="combo-card-sub">${esc(subLine)}</span>
+                        </div>
+                        <div class="qty-stepper">
+                            <button type="button" class="qty-btn" data-combo-step="${scope}:${c.comboId}:-1" aria-label="Giảm ${esc(c.name)}" ${qty <= 0 ? "disabled" : ""}>−</button>
+                            <span class="qty-val mono">${qty}</span>
+                            <button type="button" class="qty-btn" data-combo-step="${scope}:${c.comboId}:1" aria-label="Tăng ${esc(c.name)}" ${qty >= c.stockQuantity ? "disabled" : ""}>+</button>
+                        </div>
+                    </div>
+                </article>`;
+        }).join("");
+    }
+
+    function renderRailComboList(ul, comboItems) {
+        if (!ul) return;
+        if (!comboItems.length) {
+            ul.innerHTML = `<li class="muted-text">Chưa chọn combo bắp nước.</li>`;
+            return;
+        }
+        ul.innerHTML = comboItems.map((it) => `
+            <li class="rail-item-row">
+                <span><strong>${it.qty}×</strong> ${esc(it.name)}</span>
+                <strong class="mono">${fmtVnd(it.subtotal)}</strong>
+            </li>`).join("");
+    }
+
+    function computeTotals(seats, selectedSet, comboQtyMap) {
+        const chosen = seats.filter((s) => selectedSet.has(s.showtimeSeatId));
+        const seatTotal = chosen.reduce((acc, s) => acc + (Number(s.finalPrice) || 0), 0);
+        let comboTotal = 0;
+        const specParts = [];
+        const comboItems = [];
+        Object.entries(comboQtyMap).forEach(([cid, qty]) => {
+            const q = Number(qty) || 0;
+            if (q > 0) {
+                const c = state.activeCombos.find((x) => x.comboId === Number(cid));
+                if (c) {
+                    const subtotal = c.price * q;
+                    comboTotal += subtotal;
+                    specParts.push(`${cid}:${q}`);
+                    comboItems.push({ comboId: c.comboId, name: c.name, qty: q, price: c.price, subtotal });
+                }
+            }
+        });
+        return { chosen, seatTotal, comboTotal, grandTotal: seatTotal + comboTotal, comboSpec: specParts.join(","), comboItems };
+    }
+
+    function updateBookingSummary() {
+        const st = state.showtimes.find((x) => x.showtimeId === state.selectedShowtimeId);
+        const { chosen, seatTotal, comboTotal, grandTotal, comboItems } = computeTotals(state.seatMap, state.selectedSeatIds, state.bookingCombos);
+
+        $("cart-showtime-label").textContent = st ? `${fmtTimeOnly(st.startTime)} · ${st.auditoriumName}` : "Chưa chọn";
         $("cart-seat-count").textContent = String(chosen.length);
         $("cart-seat-codes").textContent = chosen.length ? chosen.map((s) => s.seatCode).join(", ") : "Chưa chọn ghế";
-        $("cart-seat-subtotal").textContent = formatVnd(seatTotal);
-        $("final-seat-total").textContent = formatVnd(seatTotal);
-        $("final-combo-total").textContent = formatVnd(comboTotal);
-        flap($("final-grand-total"), formatVnd(seatTotal + comboTotal));
+        $("cart-seat-subtotal").textContent = fmtVnd(seatTotal);
+        $("final-seat-total").textContent = fmtVnd(seatTotal);
+        $("final-combo-total").textContent = fmtVnd(comboTotal);
+        $("final-grand-total").textContent = fmtVnd(grandTotal);
+
+        renderRailComboList($("rail-booking-combos"), comboItems);
+        $("btn-clear-booking-combos").hidden = comboItems.length === 0;
+        $("btn-rail-edit-combos").hidden = state.bookingStep === 2 || chosen.length === 0;
+
         $("btn-hold-seats").disabled = chosen.length === 0;
-        $("step-seat-count").textContent = String(chosen.length);
-        $("step-total").textContent = formatVnd(seatTotal + comboTotal);
+        $("btn-hold-seats").textContent = state.heldSeatIds.size > 0 && state.heldSeatIds.size === chosen.length
+            ? "Gia hạn giữ chỗ 5 phút"
+            : "Giữ chỗ 5 phút";
+        $("btn-release-seats").hidden = state.heldSeatIds.size === 0;
+
+        $("btn-booking-to-step2").disabled = chosen.length === 0;
+
+        const payLabel = grandTotal > 0 ? `Thanh toán ${fmtVnd(grandTotal)} & Xuất vé QR` : "Thanh toán & Xuất vé QR";
+        $("btn-confirm-online").textContent = payLabel;
+
+        const railCta = $("rail-booking-cta");
+        railCta.hidden = state.bookingStep === 3;
+        railCta.disabled = chosen.length === 0;
+        if (state.bookingStep === 1) {
+            railCta.textContent = "Tiếp tục: Chọn Bắp nước →";
+        } else if (state.bookingStep === 2) {
+            railCta.textContent = "Tiếp tục: Thanh toán →";
+        } else {
+            railCta.textContent = payLabel;
+        }
+        if (state.bookingStep === 3) renderOnlineReviewSummary();
     }
 
-    function renderLegendPrices() {
-        ["STANDARD", "VIP", "COUPLE"].forEach((tier) => {
-            const seat = state.seatMap.find((s) => s.seatType === tier);
-            const el = $("legend-price-" + tier);
-            if (!el) return;
-            el.textContent = seat ? formatVnd(seat.finalPrice) : "";
-            el.parentElement.hidden = !seat;
-        });
-    }
-
-    function startHoldCountdown(seconds) {
-        clearInterval(state.holdCountdownTimer);
-        state.holdRemainingSeconds = seconds;
-        const badge = $("hold-timer-badge");
-        badge.hidden = false;
+    function startHoldTimer(lockedUntilStr) {
+        stopHoldTimer();
+        const target = new Date(lockedUntilStr.replace(" ", "T")).getTime();
+        if (Number.isNaN(target)) return;
+        state.holdExpiresAt = target;
+        $("hold-timer-pill").hidden = false;
         const tick = () => {
-            const left = Math.max(0, state.holdRemainingSeconds);
-            flap($("hold-countdown-text"), `${pad(Math.floor(left / 60))}:${pad(left % 60)}`);
-            badge.classList.toggle("is-urgent", left <= 60);
-            if (state.holdRemainingSeconds <= 0) {
-                clearInterval(state.holdCountdownTimer);
-                badge.hidden = true;
-                showBanner("Hết thời gian giữ chỗ, ghế đã được trả lại.", "info");
-                loadSeatMap(state.selectedShowtimeId);
+            const leftSec = Math.max(0, Math.floor((state.holdExpiresAt - Date.now()) / 1000));
+            const mm = String(Math.floor(leftSec / 60)).padStart(2, "0");
+            const ss = String(leftSec % 60).padStart(2, "0");
+            $("hold-countdown-text").textContent = `${mm}:${ss}`;
+            if (leftSec <= 0) {
+                stopHoldTimer();
+                showToast("Hết thời gian giữ ghế 5 phút. Sơ đồ ghế đã được làm mới.", "warning");
+                if (state.bookingStep > 1) setBookingStep(1, { focus: false, instant: true });
+                refreshBookingSeatMap();
             }
-            state.holdRemainingSeconds--;
         };
         tick();
-        state.holdCountdownTimer = setInterval(tick, 1000);
+        state.holdTimerHandle = setInterval(tick, 1000);
     }
 
-    function goStep(step) {
-        const layout = $("booking-layout");
-        layout.dataset.step = String(step);
-        document.querySelectorAll("[data-step-go]").forEach((b) => {
-            if (b.dataset.stepGo === String(step)) b.setAttribute("aria-current", "step");
-            else b.removeAttribute("aria-current");
-        });
-        if (isPhone()) window.scrollTo({ top: 0, behavior: reduceMotion.matches ? "auto" : "smooth" });
+    function stopHoldTimer() {
+        if (state.holdTimerHandle) {
+            clearInterval(state.holdTimerHandle);
+            state.holdTimerHandle = null;
+        }
+        state.holdExpiresAt = null;
+        const pill = $("hold-timer-pill");
+        if (pill) pill.hidden = true;
     }
 
-    // =========================================================================
-    // 7. VÉ ĐIỆN TỬ QR
-    // =========================================================================
-    function openTicketModal(invoice, tickets) {
-        const modal = $("ticket-modal");
-        const box = $("ticket-modal-content");
-        box.innerHTML = `
-            <dl class="ticket-summary">
-                <div><dt>Hóa đơn</dt><dd>${escapeHtml(invoice.invoiceCode)}</dd></div>
-                <div><dt>Khách</dt><dd>${escapeHtml(invoice.customerName)} · ${escapeHtml(invoice.customerPhone)}</dd></div>
-                <div><dt>Suất</dt><dd>${escapeHtml(invoice.movieTitle)} · ${escapeHtml(invoice.auditoriumName)} · ${escapeHtml(fmtDateTime(invoice.startTime))}</dd></div>
-                <div><dt>Bắp nước</dt><dd>${escapeHtml(invoice.comboSummary)}</dd></div>
-                <div class="grand"><dt>Đã thanh toán (${escapeHtml(PAYMENT_LABEL[invoice.paymentMethod] || invoice.paymentMethod)})</dt><dd>${escapeHtml(formatVnd(invoice.totalAmount))}</dd></div>
-            </dl>
-            <div class="tickets">
-                ${tickets.map((t, i) => `
-                    <article class="ticket" aria-label="Vé ${escapeHtml(t.ticketCode)}">
-                        <div class="ticket-main">
-                            <span class="flap" aria-hidden="true">${flapMarkup(t.seatCode)}</span>
-                            <span class="ticket-film">${escapeHtml(t.movieTitle)}</span>
-                            <span class="ticket-meta">${escapeHtml(t.auditoriumName)} · ${escapeHtml(fmtDateTime(t.startTime))}</span>
-                            <span class="ticket-meta">Ghế ${escapeHtml(t.seatCode)} (${escapeHtml(SEAT_TIER_LABEL[t.seatType] || t.seatType)}) · ${escapeHtml(formatVnd(t.ticketPrice))}</span>
-                        </div>
-                        <div class="ticket-qr">
-                            <div class="qr" id="qr-slot-${i}" data-qr="${escapeHtml(t.qrPayload)}" role="img" aria-label="Mã QR của vé ${escapeHtml(t.ticketCode)}"></div>
-                            <span>${escapeHtml(t.ticketCode)}</span>
-                        </div>
-                    </article>`).join("")}
-            </div>`;
-        box.querySelectorAll(".qr[data-qr]").forEach((slot) => {
-            const text = slot.dataset.qr;
-            if (window.QRCode) {
-                try {
-                    // eslint-disable-next-line no-new
-                    new window.QRCode(slot, {
-                        text, width: 224, height: 224,
-                        colorDark: "#17191C", colorLight: "#FBF9F4",
-                        correctLevel: window.QRCode.CorrectLevel.M
-                    });
-                    slot.removeAttribute("title");
-                    return;
-                } catch (ignored) {
-                    // rơi xuống hiển thị dạng chữ
-                }
-            }
-            slot.innerHTML = `<span class="qr-fallback">${escapeHtml(text)}</span>`;
+    async function handleHoldSeats() {
+        if (!state.user) {
+            openAuthModal("login", "Vui lòng đăng nhập hoặc đăng ký tài khoản để giữ ghế trực tuyến.", () => handleHoldSeats());
+            return;
+        }
+        const ids = Array.from(state.selectedSeatIds);
+        if (!ids.length) return;
+        const { data } = await apiFetch("/api/booking/hold", {
+            method: "POST",
+            body: { showtimeId: state.selectedShowtimeId, seatIds: ids.join(",") }
         });
-        modal.showModal();
+        if (!data.success) {
+            showToast(data.message || "Không thể giữ ghế.", "error");
+            await refreshBookingSeatMap();
+            return;
+        }
+        showToast(data.message, "success");
+        await refreshBookingSeatMap();
     }
 
-    // =========================================================================
-    // 8. SỰ KIỆN ĐẶT VÉ ONLINE
-    // =========================================================================
-    function initBookingHandlers() {
-        $("movie-search-form").addEventListener("submit", async (e) => {
-            e.preventDefault();
-            await loadMovies($("search-movie-kw").value, $("filter-movie-status").value);
+    async function handleReleaseHeldSeats() {
+        if (!state.user || !state.selectedShowtimeId) return;
+        const { data } = await apiFetch("/api/booking/release", {
+            method: "POST",
+            body: { showtimeId: state.selectedShowtimeId, seatIds: Array.from(state.heldSeatIds).join(",") }
         });
-        $("filter-movie-status").addEventListener("change", () => {
-            loadMovies($("search-movie-kw").value, $("filter-movie-status").value);
-        });
+        state.selectedSeatIds.clear();
+        state.heldSeatIds.clear();
+        stopHoldTimer();
+        showToast(data.message || "Đã giải phóng ghế đang giữ.", "info");
+        if (state.bookingStep > 1) setBookingStep(1, { focus: false, instant: true });
+        await refreshBookingSeatMap();
+    }
 
-        $("btn-hold-seats").addEventListener("click", async () => {
-            if (state.selectedSeatIds.length === 0) {
-                showBanner("Chọn ít nhất 1 ghế trên sơ đồ để giữ chỗ.", "error");
-                return;
-            }
-            if (!requireLoginUi("Vui lòng đăng nhập để giữ ghế.")) return;
-            const resp = await postJson("/api/booking/hold", {
-                showtimeId: state.selectedShowtimeId,
-                seatIds: state.selectedSeatIds.join(",")
+    async function handleOnlineCheckout(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!state.user) {
+            openAuthModal("login", "Đăng nhập để hoàn tất thanh toán và lưu vé điện tử QR vào tài khoản của bạn.", () => {
+                $("online-checkout-form").requestSubmit();
             });
-            const data = await readJson(resp, { success: false, message: "Không giữ được ghế." });
-            if (!data.success) {
-                showBanner(data.message, "error");
-                await loadSeatMap(state.selectedShowtimeId);
-                return;
-            }
-            showBanner(`Đã giữ ${state.selectedSeatIds.length} ghế trong 5 phút.`, "success");
-            startHoldCountdown(300);
-            await loadSeatMap(state.selectedShowtimeId);
-        });
+            return;
+        }
+        if (!validateForm(form)) return;
+        const ids = Array.from(state.selectedSeatIds);
+        if (!ids.length) {
+            showToast("Vui lòng chọn ít nhất 1 ghế trước khi thanh toán.", "warning");
+            setBookingStep(1, { focus: true });
+            return;
+        }
 
-        const onlineForm = $("online-checkout-form");
-        onlineForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (state.selectedSeatIds.length === 0) {
-                showBanner("Chọn ít nhất 1 ghế trước khi thanh toán.", "error");
-                if (isPhone()) goStep(2);
-                return;
-            }
-            if (!requireLoginUi("Vui lòng đăng nhập để thanh toán.")) return;
-            if (!formValid(onlineForm)) return;
-            const comboPairs = Object.entries(state.comboQuantities)
-                .filter(([, q]) => q > 0)
-                .map(([id, q]) => `${id}:${q}`)
-                .join(",");
-            const submitBtn = document.querySelector("[form=\"online-checkout-form\"]");
-            submitBtn.disabled = true;
-            try {
-                // BR03: máy chủ chỉ nhận thanh toán online cho ghế đang được giữ bởi chính mình,
-                // nên giữ (hoặc gia hạn giữ) ghế ngay trước khi thanh toán.
-                const holdResp = await postJson("/api/booking/hold", {
-                    showtimeId: state.selectedShowtimeId,
-                    seatIds: state.selectedSeatIds.join(",")
+        const submitBtn = $("btn-confirm-online");
+        submitBtn.disabled = true;
+        try {
+            // Auto-hold seats if not already held (BR03 safety check)
+            const allHeld = ids.every((id) => state.heldSeatIds.has(id));
+            if (!allHeld) {
+                const holdRes = await apiFetch("/api/booking/hold", {
+                    method: "POST",
+                    body: { showtimeId: state.selectedShowtimeId, seatIds: ids.join(",") }
                 });
-                const hold = await readJson(holdResp, { success: false, message: "Không giữ được ghế." });
-                if (!hold.success) {
-                    showBanner(hold.message, "error");
-                    await loadSeatMap(state.selectedShowtimeId);
+                if (!holdRes.data.success) {
+                    showToast(holdRes.data.message || "Ghế đã thay đổi trạng thái.", "error");
+                    setBookingStep(1, { focus: false });
+                    await refreshBookingSeatMap();
                     return;
                 }
-                const resp = await postJson("/api/booking/checkout", {
+            }
+
+            const { comboSpec } = computeTotals(state.seatMap, state.selectedSeatIds, state.bookingCombos);
+            const paymentMethod = getSelectedRadioValue("onlinePaymentMethod", "VIETQR");
+            const { data } = await apiFetch("/api/booking/checkout", {
+                method: "POST",
+                body: {
                     showtimeId: state.selectedShowtimeId,
-                    customerName: $("cust-name-input").value,
-                    customerPhone: $("cust-phone-input").value,
+                    seatIds: ids.join(","),
+                    comboSpec,
+                    customerName: $("cust-name-input").value.trim(),
+                    customerPhone: $("cust-phone-input").value.trim(),
                     bookingChannel: "ONLINE",
-                    paymentMethod: $("online-payment-method").value,
-                    seatIds: state.selectedSeatIds.join(","),
-                    comboSpec: comboPairs
-                });
-                const data = await readJson(resp, { success: false, message: "Thanh toán không thành công." });
-                if (!data.success) {
-                    showBanner(data.message, "error");
-                    await loadSeatMap(state.selectedShowtimeId);
-                    return;
+                    paymentMethod
                 }
-                showBanner(data.message, "success");
-                state.selectedSeatIds = [];
-                state.comboQuantities = {};
-                clearInterval(state.holdCountdownTimer);
-                $("hold-timer-badge").hidden = true;
-                openTicketModal(data.invoice, data.tickets);
-                await Promise.all([loadShowtimes(), loadCombos()]);
-                await loadSeatMap(state.selectedShowtimeId);
-                if (isPhone()) goStep(1);
-            } finally {
-                submitBtn.disabled = false;
-            }
-        });
-
-        document.querySelectorAll("[data-step-go]").forEach((b) => {
-            b.addEventListener("click", () => goStep(parseInt(b.dataset.stepGo, 10)));
-        });
-        goStep(1);
-    }
-
-    // =========================================================================
-    // 9. BÁN TẠI QUẦY (CSD02)
-    // =========================================================================
-    async function populatePosForm() {
-        if (!hasRole("STAFF", "MANAGER")) return;
-        const stSelect = $("pos-showtime-select");
-        const now = Date.now();
-        const open = state.showtimes.filter((s) => {
-            const end = parseTs(s.endTime);
-            return !end || end.getTime() > now;
-        });
-        const list = open.length ? open : state.showtimes;
-        const keep = state.pos.showtimeId && list.some((s) => s.showtimeId === state.pos.showtimeId)
-            ? state.pos.showtimeId : (list[0] ? list[0].showtimeId : null);
-        stSelect.innerHTML = list.map((s) =>
-            `<option value="${s.showtimeId}" ${s.showtimeId === keep ? "selected" : ""}>${escapeHtml(fmtDateTime(s.startTime))} · ${escapeHtml(s.movieTitle)} · ${escapeHtml(roomShort(s.auditoriumName))} · còn ${s.availableSeats}</option>`
-        ).join("");
-        const comboSelect = $("pos-combo-select");
-        const active = state.combos.filter((c) => c.status === "AVAILABLE" && c.stockQuantity > 0);
-        const prevCombo = comboSelect.value;
-        comboSelect.innerHTML = `<option value="">Không mua combo</option>` +
-            active.map((c) => `<option value="${c.comboId}">${escapeHtml(c.comboCode)} · ${escapeHtml(c.name)} · ${escapeHtml(formatVnd(c.price))}</option>`).join("");
-        if (prevCombo && active.some((c) => String(c.comboId) === prevCombo)) comboSelect.value = prevCombo;
-        if (keep) await loadPosSeats(keep);
-    }
-
-    async function loadPosSeats(showtimeId) {
-        if (state.pos.showtimeId !== showtimeId) state.pos.selected = [];
-        state.pos.showtimeId = showtimeId;
-        const resp = await apiFetch("/api/booking/seats?showtimeId=" + showtimeId);
-        state.pos.seatMap = await readJson(resp, []);
-        state.pos.selected = state.pos.selected.filter((id) => {
-            const s = state.pos.seatMap.find((x) => x.showtimeSeatId === id);
-            return s && s.status === "AVAILABLE";
-        });
-        renderPosSeats();
-    }
-
-    function renderPosSeats() {
-        renderSeatMap($("pos-seat-grid"), state.pos.seatMap, {
-            selected: state.pos.selected,
-            myId: state.currentUser ? state.currentUser.userId : null,
-            onToggle: (id) => {
-                if (toggleIn(state.pos.selected, id)) {
-                    renderPosSeats();
-                    const btn = document.querySelector(`#pos-seat-grid [data-ss-id="${id}"]`);
-                    if (btn) btn.focus();
-                }
-            }
-        });
-        updatePosTotal();
-    }
-
-    function updatePosTotal() {
-        const chosen = state.pos.seatMap.filter((s) => state.pos.selected.includes(s.showtimeSeatId));
-        const seatTotal = chosen.reduce((a, s) => a + s.finalPrice, 0);
-        const combo = state.combos.find((c) => String(c.comboId) === $("pos-combo-select").value);
-        const qty = Math.max(0, parseInt($("pos-combo-qty").value || "0", 10));
-        $("pos-seat-summary").textContent = chosen.length
-            ? `${chosen.map((s) => s.seatCode).join(", ")} · ${formatVnd(seatTotal)}` : "chưa chọn";
-        $("pos-total").textContent = formatVnd(seatTotal + (combo ? combo.price * qty : 0));
-    }
-
-    function initPosHandlers() {
-        $("pos-showtime-select").addEventListener("change", (e) => loadPosSeats(parseInt(e.target.value, 10)));
-        $("pos-combo-select").addEventListener("change", updatePosTotal);
-        $("pos-combo-qty").addEventListener("input", updatePosTotal);
-
-        const posForm = $("pos-checkout-form");
-        posForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (state.pos.selected.length === 0) {
-                showBanner("Chọn ít nhất 1 ghế trống trên sơ đồ.", "error");
+            });
+            if (!data.success) {
+                showToast(data.message || "Thanh toán thất bại.", "error");
+                await refreshBookingSeatMap();
                 return;
             }
-            if (!formValid(posForm)) return;
-            const comboId = $("pos-combo-select").value;
-            const comboQty = parseInt($("pos-combo-qty").value || "0", 10);
-            const submitBtn = posForm.querySelector("[type=submit]");
-            submitBtn.disabled = true;
-            try {
-                const resp = await postJson("/api/booking/checkout", {
-                    showtimeId: state.pos.showtimeId,
-                    customerName: $("pos-customer-name").value,
-                    customerPhone: "0900112233",
-                    bookingChannel: "POS",
-                    paymentMethod: $("pos-payment-method").value,
-                    seatIds: state.pos.selected.join(","),
-                    comboSpec: (comboId && comboQty > 0) ? `${comboId}:${comboQty}` : ""
-                });
-                const data = await readJson(resp, { success: false, message: "Không bán được vé." });
-                if (!data.success) {
-                    showBanner(data.message, "error");
-                    await loadPosSeats(state.pos.showtimeId);
-                    return;
-                }
-                showBanner(data.message, "success");
-                const inv = data.invoice;
-                $("pos-latest-receipt").innerHTML = `
-                    <dl class="receipt-lines">
-                        <div><dt>Hóa đơn</dt><dd>${escapeHtml(inv.invoiceCode)}</dd></div>
-                        <div><dt>Khách</dt><dd>${escapeHtml(inv.customerName)}</dd></div>
-                        <div><dt>Suất</dt><dd>${escapeHtml(inv.movieTitle)} · ${escapeHtml(roomShort(inv.auditoriumName))}</dd></div>
-                        <div><dt>Vé</dt><dd>${data.tickets.map((t) => escapeHtml(t.ticketCode)).join(", ")}</dd></div>
-                        <div><dt>Combo</dt><dd>${escapeHtml(inv.comboSummary)}</dd></div>
-                        <div class="grand"><dt>Đã thu (${escapeHtml(PAYMENT_LABEL[inv.paymentMethod] || inv.paymentMethod)})</dt><dd>${escapeHtml(formatVnd(inv.totalAmount))}</dd></div>
-                    </dl>`;
-                state.pos.selected = [];
-                openTicketModal(data.invoice, data.tickets);
-                await Promise.all([loadShowtimes(), loadCombos()]);
-                await populatePosForm();
-            } finally {
-                submitBtn.disabled = false;
-            }
-        });
+
+            stopHoldTimer();
+            state.selectedSeatIds.clear();
+            state.heldSeatIds.clear();
+            state.bookingCombos = {};
+            form.classList.remove("was-submitted");
+            showToast(data.message, "success");
+            openTicketsModal(data.tickets || [], data.invoice || null);
+            setBookingStep(1, { focus: false, instant: true });
+            await loadPublicCatalog();
+            await refreshBookingSeatMap();
+        } finally {
+            submitBtn.disabled = false;
+        }
     }
 
-    // =========================================================================
-    // 10. PHIM & LỊCH CHIẾU (CSD03)
-    // =========================================================================
-    function populateScheduleSelects() {
-        const movieSel = $("sched-movie-id");
-        const audSel = $("sched-auditorium-id");
-        const keepMovie = movieSel.value;
-        const keepAud = audSel.value;
-        const schedulable = state.allMovies.filter((m) => m.status !== "ENDED");
-        if (schedulable.length) {
-            movieSel.innerHTML = schedulable.map((m) =>
-                `<option value="${m.movieId}">${escapeHtml(m.title)} · ${escapeHtml(m.durationMinutes)} phút</option>`).join("");
-            if (keepMovie) movieSel.value = keepMovie;
+    function openTicketsModal(tickets, invoice = null) {
+        const container = $("ticket-modal-content");
+        const invHtml = invoice ? `
+            <div class="summary-box" style="margin-bottom:16px">
+                <dl class="summary-dl" style="margin:0">
+                    <div><dt>Mã hóa đơn</dt><dd class="mono">${esc(invoice.invoiceCode)}</dd></div>
+                    <div><dt>Khách hàng</dt><dd>${esc(invoice.customerName)} (${esc(invoice.customerPhone)})</dd></div>
+                    <div><dt>Combo bắp nước</dt><dd>${esc(invoice.comboSummary || "Không chọn Combo")}</dd></div>
+                    <div><dt>Tổng thanh toán (${esc(PAYMENT_LABELS[invoice.paymentMethod] || invoice.paymentMethod)})</dt><dd class="mono" style="color:var(--accent-gold)">${fmtVnd(invoice.totalAmount)}</dd></div>
+                </dl>
+            </div>` : "";
+
+        container.innerHTML = invHtml + `<div class="eticket-stack">${tickets.map((t, idx) => `
+            <article class="eticket-box">
+                <div class="qr-canvas-box" id="qr-slot-${idx}"></div>
+                <div>
+                    <p class="eticket-code">${esc(t.ticketCode)} · <span class="badge ${ticketStatusBadge(t.ticketStatus)}">${esc(STATUS_LABELS[t.ticketStatus] || t.ticketStatus)}</span></p>
+                    <h3 class="eticket-movie">${esc(t.movieTitle)}</h3>
+                    <p class="eticket-meta"><strong>Phòng:</strong> ${esc(t.auditoriumName)} · <strong>Suất:</strong> ${fmtDateTimeVi(t.startTime)}</p>
+                    <p class="eticket-meta"><strong>Ghế:</strong> ${esc(t.seatCode)} (${esc(t.seatType)}) · <strong>Giá vé:</strong> ${fmtVnd(t.ticketPrice)}</p>
+                    <p class="eticket-payload">${esc(t.qrPayload)}</p>
+                </div>
+            </article>`).join("")}</div>`;
+
+        tickets.forEach((t, idx) => {
+            const slot = $(`qr-slot-${idx}`);
+            if (slot) renderQrInto(slot, t.qrPayload || t.ticketCode);
+        });
+        openDialog("ticket-modal");
+    }
+
+    function ticketStatusBadge(status) {
+        if (status === "ISSUED") return "badge-emerald";
+        if (status === "CHECKED_IN") return "badge-sky";
+        return "badge-danger";
+    }
+
+    /* ==================== CUSTOMER: MY TICKETS & INVOICES ==================== */
+    async function loadMyTicketsAndInvoices() {
+        const [tRes, iRes] = await Promise.all([
+            apiFetch("/api/booking/tickets"),
+            apiFetch("/api/booking/invoices")
+        ]);
+        state.tickets = Array.isArray(tRes.data) ? tRes.data : [];
+        state.myInvoices = Array.isArray(iRes.data) ? iRes.data : [];
+        renderMyTicketsGrid();
+        renderMyInvoicesTable();
+    }
+
+    function renderMyTicketsGrid() {
+        const grid = $("my-tickets-grid");
+        if (!state.tickets.length) {
+            grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">Bạn chưa có vé điện tử nào. Hãy chọn phim và đặt vé ngay!</div>`;
+            return;
         }
-        if (state.auditoriums.length) {
-            audSel.innerHTML = state.auditoriums.map((a) =>
-                `<option value="${a.auditoriumId}">${escapeHtml(a.name)} · ${escapeHtml(a.totalSeats)} ghế</option>`).join("");
-            if (keepAud) audSel.value = keepAud;
+        grid.innerHTML = state.tickets.map((t) => {
+            const canCancel = t.ticketStatus === "ISSUED" && new Date(t.startTime.replace(" ", "T")).getTime() > Date.now();
+            return `
+                <article class="ticket-pass-card">
+                    <div class="ticket-pass-head">
+                        <span class="ticket-pass-code">${esc(t.ticketCode)}</span>
+                        <span class="badge ${ticketStatusBadge(t.ticketStatus)}">${esc(STATUS_LABELS[t.ticketStatus] || t.ticketStatus)}</span>
+                    </div>
+                    <div class="ticket-pass-body">
+                        <h3 class="ticket-pass-title">${esc(t.movieTitle)}</h3>
+                        <div class="ticket-pass-meta">
+                            <div><span class="muted-text">Suất chiếu</span><br><strong>${fmtDateTimeVi(t.startTime)}</strong></div>
+                            <div><span class="muted-text">Phòng</span><br><strong>${esc(t.auditoriumName)}</strong></div>
+                            <div><span class="muted-text">Ghế</span><br><strong>${esc(t.seatCode)} (${esc(t.seatType)})</strong></div>
+                            <div><span class="muted-text">Giá vé</span><br><strong class="mono">${fmtVnd(t.ticketPrice)}</strong></div>
+                        </div>
+                    </div>
+                    <div class="ticket-pass-foot">
+                        <button type="button" class="btn btn-secondary btn-sm" data-view-qr="${esc(t.ticketCode)}">Xem mã QR</button>
+                        ${canCancel ? `<button type="button" class="btn btn-ghost btn-sm" data-cancel-ticket="${esc(t.ticketCode)}">Hủy vé</button>` : ""}
+                    </div>
+                </article>`;
+        }).join("");
+    }
+
+    function renderMyInvoicesTable() {
+        const tbody = $("my-invoices-body");
+        if (!state.myInvoices.length) {
+            tbody.innerHTML = `<tr><td colspan="6" class="muted-text" style="text-align:center;padding:24px">Chưa có lịch sử hóa đơn.</td></tr>`;
+            return;
         }
-        const timeInput = $("sched-start-time");
-        if (!timeInput.value) {
-            const t = new Date(Date.now() + 86400000);
-            timeInput.value = `${pad(t.getDate())}/${pad(t.getMonth() + 1)}/${t.getFullYear()} 20:30`;
+        tbody.innerHTML = state.myInvoices.map((inv) => `
+            <tr>
+                <td data-label="Mã hóa đơn" class="mono"><strong>${esc(inv.invoiceCode)}</strong></td>
+                <td data-label="Phim & Suất">${esc(inv.movieTitle)}<br><span class="muted-text">${esc(inv.auditoriumName)} · ${fmtDateTimeVi(inv.startTime)}</span></td>
+                <td data-label="Combo">${esc(inv.comboSummary)}</td>
+                <td data-label="Thanh toán">${esc(PAYMENT_LABELS[inv.paymentMethod] || inv.paymentMethod)}</td>
+                <td data-label="Tổng tiền" class="num mono"><strong>${fmtVnd(inv.totalAmount)}</strong></td>
+                <td data-label="Trạng thái"><span class="badge ${inv.paymentStatus === "PAID" ? "badge-emerald" : "badge-danger"}">${esc(STATUS_LABELS[inv.paymentStatus] || inv.paymentStatus)}</span></td>
+            </tr>`).join("");
+    }
+
+    /* ==================== STAFF & MANAGER: POS COUNTER (3 STEPS) ==================== */
+    async function loadPosWorkspace() {
+        const [sRes, cRes] = await Promise.all([
+            apiFetch("/api/showtimes"),
+            apiFetch("/api/combos?activeOnly=true")
+        ]);
+        state.showtimes = Array.isArray(sRes.data) ? sRes.data : [];
+        state.activeCombos = Array.isArray(cRes.data) ? cRes.data : [];
+
+        const sel = $("pos-showtime-select");
+        sel.innerHTML = state.showtimes.map((s) =>
+            `<option value="${s.showtimeId}">${fmtDateTimeVi(s.startTime)} — ${esc(s.movieTitle)} (${esc(s.auditoriumName)} · còn ${s.availableSeats}/${s.totalSeats} ghế)</option>`
+        ).join("");
+
+        if (state.showtimes.length) {
+            if (!state.posShowtimeId || !state.showtimes.some((s) => s.showtimeId === state.posShowtimeId)) {
+                state.posShowtimeId = state.showtimes[0].showtimeId;
+            }
+            sel.value = String(state.posShowtimeId);
+            await refreshPosSeatMap();
         }
+        renderComboCardsGrid($("pos-combo-grid"), state.posCombos, "pos");
+        setPosStep(state.posSelectedSeatIds.size ? state.posStep : 1, { focus: false, instant: true });
+        updatePosTotals();
+    }
+
+    function setPosStep(step, options = {}) {
+        const target = Math.max(1, Math.min(3, Number(step) || 1));
+        if (target > 1 && state.posSelectedSeatIds.size === 0) {
+            showToast("Vui lòng chọn ít nhất 1 ghế trống trên sơ đồ POS trước khi tiếp tục.", "warning");
+            return;
+        }
+        state.posStep = target;
+
+        const updateDom = () => {
+            [1, 2, 3].forEach((n) => {
+                const panel = $(`pos-step-${n}`);
+                if (panel) panel.hidden = n !== target;
+            });
+            $$("#pos-stepper .step-item").forEach((li) => {
+                const n = Number(li.dataset.posStepItem);
+                const btn = li.querySelector(".step-btn");
+                li.classList.toggle("is-active", n === target);
+                li.classList.toggle("is-done", n < target);
+                if (btn) {
+                    if (n === target) btn.setAttribute("aria-current", "step");
+                    else btn.removeAttribute("aria-current");
+                }
+            });
+            $("pos-step-badge").textContent = `Bước ${target} / 3`;
+            if (target === 3) renderPosReviewSummary();
+            updatePosTotals();
+        };
+
+        const focusTarget = options.focus === false ? null
+            : target === 2 ? $("pos-step2-heading")
+            : target === 3 ? $("pos-pay-heading")
+            : $("pos-seat-heading");
+        runViewTransition(updateDom, focusTarget, Boolean(options.instant));
+    }
+
+    function renderPosReviewSummary() {
+        const box = $("pos-review-summary");
+        if (!box) return;
+        const st = state.showtimes.find((x) => x.showtimeId === state.posShowtimeId);
+        const { chosen, comboItems } = computeTotals(state.posSeatMap, state.posSelectedSeatIds, state.posCombos);
+        const comboText = comboItems.length
+            ? comboItems.map((it) => `${it.qty}× ${it.name}`).join(", ")
+            : "Không mua bắp nước";
+        box.innerHTML = `
+            <div>
+                <span class="review-cell-label">Phim &amp; Suất chiếu</span>
+                <span class="review-cell-val">${st ? esc(st.movieTitle) : "—"}<br><span class="muted-text">${st ? `${esc(st.auditoriumName)} · ${fmtDateTimeVi(st.startTime)}` : "—"}</span></span>
+            </div>
+            <div>
+                <span class="review-cell-label">Ghế tại quầy (${chosen.length})</span>
+                <span class="review-cell-val" style="color:var(--accent-gold)">${chosen.length ? esc(chosen.map((s) => `${s.seatCode} (${s.seatType})`).join(", ")) : "—"}</span>
+            </div>
+            <div>
+                <span class="review-cell-label">Combo Bắp nước</span>
+                <span class="review-cell-val">${esc(comboText)}</span>
+            </div>`;
+    }
+
+    async function refreshPosSeatMap() {
+        if (!state.posShowtimeId) return;
+        const { data } = await apiFetch(`/api/booking/seats?showtimeId=${state.posShowtimeId}`);
+        state.posSeatMap = Array.isArray(data) ? data : [];
+        // Remove any no-longer-available seats from selection
+        state.posSelectedSeatIds.forEach((id) => {
+            const seat = state.posSeatMap.find((s) => s.showtimeSeatId === id);
+            if (!seat || seat.status !== "AVAILABLE") state.posSelectedSeatIds.delete(id);
+        });
+        renderSeatGrid($("pos-seat-grid"), state.posSeatMap, state.posSelectedSeatIds, true);
+        updatePosTotals();
+    }
+
+    function togglePosSeat(seatId) {
+        if (state.posSelectedSeatIds.has(seatId)) {
+            state.posSelectedSeatIds.delete(seatId);
+        } else {
+            if (state.posSelectedSeatIds.size >= 8) {
+                showToast("Mỗi hóa đơn POS tối đa 8 ghế.", "warning");
+                return;
+            }
+            state.posSelectedSeatIds.add(seatId);
+        }
+        renderSeatGrid($("pos-seat-grid"), state.posSeatMap, state.posSelectedSeatIds, true);
+        updatePosTotals();
+    }
+
+    function updatePosTotals() {
+        const st = state.showtimes.find((x) => x.showtimeId === state.posShowtimeId);
+        const { chosen, seatTotal, comboTotal, grandTotal, comboItems } = computeTotals(state.posSeatMap, state.posSelectedSeatIds, state.posCombos);
+
+        $("pos-rail-showtime").textContent = st ? `${fmtTimeOnly(st.startTime)} · ${st.movieTitle}` : "—";
+        $("pos-rail-seat-count").textContent = String(chosen.length);
+        $("pos-rail-seat-codes").textContent = chosen.length ? chosen.map((s) => s.seatCode).join(", ") : "Chưa chọn ghế";
+        $("pos-rail-seat-sub").textContent = fmtVnd(seatTotal);
+        $("pos-seat-summary").textContent = chosen.length
+            ? `Đã chọn ${chosen.length} ghế: ${chosen.map((s) => s.seatCode).join(", ")}`
+            : "Chưa chọn ghế";
+        $("pos-seat-total").textContent = fmtVnd(seatTotal);
+        $("pos-combo-total").textContent = fmtVnd(comboTotal);
+        $("pos-grand-total").textContent = fmtVnd(grandTotal);
+
+        renderRailComboList($("pos-rail-combos"), comboItems);
+        $("btn-clear-pos-combos").hidden = comboItems.length === 0;
+        $("btn-pos-rail-edit-combos").hidden = state.posStep === 2 || chosen.length === 0;
+
+        $("btn-pos-to-step2").disabled = chosen.length === 0;
+        $("btn-pos-skip-to-pay").disabled = chosen.length === 0;
+
+        const payLabel = grandTotal > 0 ? `Thu ${fmtVnd(grandTotal)} & In vé QR` : "Thu tiền & In vé QR";
+        $("btn-confirm-pos").textContent = payLabel;
+
+        const railCta = $("rail-pos-cta");
+        railCta.hidden = state.posStep === 3;
+        railCta.disabled = chosen.length === 0;
+        if (state.posStep === 1) {
+            railCta.textContent = "Tiếp tục: Chọn Bắp nước →";
+        } else if (state.posStep === 2) {
+            railCta.textContent = "Tiếp tục: Thu ngân & Thanh toán →";
+        } else {
+            railCta.textContent = payLabel;
+        }
+
+        const isCash = getSelectedRadioValue("posPaymentMethod", "CASH") === "CASH";
+        $("pos-cash-box").hidden = !isCash;
+        if (isCash) {
+            const received = Number($("pos-cash-received").value) || 0;
+            const diff = received - grandTotal;
+            const el = $("pos-cash-change");
+            if (received <= 0) {
+                el.textContent = "0 ₫";
+                el.style.color = "var(--text-muted)";
+            } else if (diff < 0) {
+                el.textContent = `Thiếu ${fmtVnd(Math.abs(diff))}`;
+                el.style.color = "var(--state-danger)";
+            } else {
+                el.textContent = fmtVnd(diff);
+                el.style.color = "var(--state-emerald)";
+            }
+        }
+        if (state.posStep === 3) renderPosReviewSummary();
+    }
+
+    async function handlePosCheckout(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const ids = Array.from(state.posSelectedSeatIds);
+        if (!ids.length) {
+            showToast("Vui lòng chọn ít nhất 1 ghế trống trên sơ đồ POS.", "warning");
+            setPosStep(1, { focus: true });
+            return;
+        }
+        const { comboSpec, grandTotal } = computeTotals(state.posSeatMap, state.posSelectedSeatIds, state.posCombos);
+        const payMethod = getSelectedRadioValue("posPaymentMethod", "CASH");
+        if (payMethod === "CASH") {
+            const received = Number($("pos-cash-received").value) || 0;
+            if (received > 0 && received < grandTotal) {
+                showToast("Số tiền khách đưa nhỏ hơn tổng tiền cần thu.", "error");
+                return;
+            }
+        }
+
+        const submitBtn = $("btn-confirm-pos");
+        submitBtn.disabled = true;
+        try {
+            const { data } = await apiFetch("/api/booking/checkout", {
+                method: "POST",
+                body: {
+                    showtimeId: state.posShowtimeId,
+                    seatIds: ids.join(","),
+                    comboSpec,
+                    customerName: $("pos-customer-name").value.trim(),
+                    customerPhone: $("pos-customer-phone").value.trim() || "0900000000",
+                    bookingChannel: "POS",
+                    paymentMethod: payMethod
+                }
+            });
+            if (!data.success) {
+                showToast(data.message || "Bán vé thất bại.", "error");
+                await refreshPosSeatMap();
+                return;
+            }
+
+            const inv = data.invoice;
+            const tkts = data.tickets || [];
+            state.posSelectedSeatIds.clear();
+            state.posCombos = {};
+            $("pos-cash-received").value = "";
+            form.classList.remove("was-submitted");
+            showToast(data.message, "success");
+
+            $("pos-latest-receipt").innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+                    <strong class="mono" style="color:var(--accent-gold)">${esc(inv.invoiceCode)}</strong>
+                    <span class="badge badge-emerald">Đã thu ${fmtVnd(inv.totalAmount)}</span>
+                </div>
+                <p class="muted-text" style="margin-bottom:6px">${esc(inv.movieTitle)} · ${esc(inv.auditoriumName)}</p>
+                <p class="muted-text" style="margin-bottom:10px">Vé: ${tkts.map((t) => `<strong class="mono">${esc(t.ticketCode)}</strong>`).join(", ")}</p>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-pos-reopen-qr">Mở vé QR để in</button>`;
+            $("btn-pos-reopen-qr").onclick = () => openTicketsModal(tkts, inv);
+
+            openTicketsModal(tkts, inv);
+            state.posStep = 1;
+            await loadPosWorkspace();
+        } finally {
+            submitBtn.disabled = false;
+        }
+    }
+
+    /* ==================== STAFF & MANAGER: GATE QR CHECK-IN ==================== */
+    async function loadAllTickets() {
+        const { data } = await apiFetch("/api/booking/tickets");
+        state.tickets = Array.isArray(data) ? data : [];
+        renderAllTicketsTable();
+    }
+
+    function renderAllTicketsTable() {
+        const kw = ($("tickets-search-input")?.value || "").trim().toLowerCase();
+        const stFilter = $("tickets-status-filter")?.value || "ALL";
+        const filtered = state.tickets.filter((t) => {
+            if (stFilter !== "ALL" && t.ticketStatus !== stFilter) return false;
+            if (!kw) return true;
+            return `${t.ticketCode} ${t.customerName} ${t.movieTitle} ${t.seatCode}`.toLowerCase().includes(kw);
+        });
+
+        const tbody = $("tickets-table-body");
+        if (!filtered.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="muted-text" style="text-align:center;padding:24px">Không có vé phù hợp.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = filtered.map((t) => `
+            <tr>
+                <td data-label="Mã vé" class="mono"><strong>${esc(t.ticketCode)}</strong></td>
+                <td data-label="Khách hàng">${esc(t.customerName)}</td>
+                <td data-label="Phim & Suất">${esc(t.movieTitle)}<br><span class="muted-text">${esc(t.auditoriumName)} · ${fmtDateTimeVi(t.startTime)}</span></td>
+                <td data-label="Ghế"><span class="badge badge-gold">${esc(t.seatCode)}</span> <span class="muted-text">${esc(t.seatType)}</span></td>
+                <td data-label="Giá vé" class="num mono">${fmtVnd(t.ticketPrice)}</td>
+                <td data-label="Trạng thái"><span class="badge ${ticketStatusBadge(t.ticketStatus)}">${esc(STATUS_LABELS[t.ticketStatus] || t.ticketStatus)}</span>${t.checkedInAt ? `<br><span class="muted-text">${fmtDateTimeVi(t.checkedInAt)}</span>` : ""}</td>
+                <td data-label="Thao tác" class="actions-col">
+                    <div class="row-actions">
+                        <button type="button" class="btn btn-ghost btn-sm" data-view-qr="${esc(t.ticketCode)}">QR</button>
+                        ${t.ticketStatus === "ISSUED" ? `<button type="button" class="btn btn-secondary btn-sm" data-quick-checkin="${esc(t.ticketCode)}">Soát vé</button>` : ""}
+                        ${t.ticketStatus === "ISSUED" ? `<button type="button" class="btn btn-ghost btn-sm" data-cancel-ticket="${esc(t.ticketCode)}">Hủy</button>` : ""}
+                    </div>
+                </td>
+            </tr>`).join("");
+    }
+
+    async function performCheckIn(code) {
+        const box = $("checkin-result-box");
+        const { data } = await apiFetch("/api/booking/checkin", {
+            method: "POST",
+            body: { code }
+        });
+        const t = data.ticket;
+        const statusCls = data.success ? "status-valid"
+            : (data.code === "ALREADY_CHECKED_IN" || data.code === "WRONG_DAY") ? "status-warn" : "status-invalid";
+        const verdictMap = {
+            CHECKIN_SUCCESS: "HỢP LỆ — MỜI VÀO PHÒNG CHIẾU",
+            ALREADY_CHECKED_IN: "CẢNH BÁO TRÙNG VÉ",
+            WRONG_DAY: "TỪ CHỐI — SAI NGÀY CHIẾU",
+            TICKET_CANCELLED: "TỪ CHỐI — VÉ ĐÃ BỊ HỦY",
+            TICKET_NOT_FOUND: "TỪ CHỐI — KHÔNG TÌM THẤY MÃ VÉ"
+        };
+        box.className = `gate-result-box ${statusCls}`;
+        box.innerHTML = `
+            <p class="gate-verdict">${esc(verdictMap[data.code] || (data.success ? "HỢP LỆ" : "KHÔNG HỢP LỆ"))}</p>
+            <p style="margin:0;color:var(--text-primary)">${esc(data.message)}</p>
+            ${t ? `<p class="muted-text">Khách: <strong>${esc(t.customerName)}</strong> · ${esc(t.movieTitle)} · ${esc(t.auditoriumName)} · Ghế <strong>${esc(t.seatCode)}</strong></p>` : ""}`;
+
+        showToast(data.message, data.success ? "success" : "error");
+        await loadAllTickets();
+    }
+
+    async function handleCancelTicket(ticketCode) {
+        const ok = await confirmDialog(
+            "Xác nhận hủy vé",
+            `Bạn chắc chắn muốn hủy vé ${ticketCode}? Ghế sẽ được trả về trạng thái trống và hoàn tiền trên hóa đơn.`,
+            "Hủy vé"
+        );
+        if (!ok) return;
+        const { data } = await apiFetch("/api/booking/cancel", {
+            method: "POST",
+            body: { ticketCode }
+        });
+        showToast(data.message || "Đã xử lý hủy vé.", data.success ? "success" : "error");
+        if (state.activeView === "view-my-tickets") await loadMyTicketsAndInvoices();
+        else if (state.activeView === "view-checkin") await loadAllTickets();
+    }
+
+    /* ==================== MANAGER: EXECUTIVE DASHBOARD ==================== */
+    async function loadDashboardReport() {
+        const { ok, data } = await apiFetch("/api/reports/dashboard");
+        if (!ok || !data || typeof data.totalRevenue === "undefined") return;
+        state.dashboardReport = data;
+
+        const tot = Number(data.totalRevenue) || 0;
+        const seat = Number(data.seatRevenue) || 0;
+        const combo = Number(data.comboRevenue) || 0;
+        const online = Number(data.onlineRevenue) || 0;
+        const pos = Number(data.posRevenue) || 0;
+        const sold = Number(data.ticketsSold) || 0;
+        const checked = Number(data.checkedInTickets) || 0;
+
+        $("kpi-total-revenue").textContent = fmtVnd(tot);
+        $("kpi-channel-split").textContent = `Online ${fmtVnd(online)} · Quầy POS ${fmtVnd(pos)}`;
+        $("kpi-seat-revenue").textContent = fmtVnd(seat);
+        $("kpi-tickets-sub").textContent = `${sold} vé hiệu lực · ${data.cancelledTickets || 0} đã hủy`;
+        $("kpi-combo-revenue").textContent = fmtVnd(combo);
+        const comboPct = tot > 0 ? Math.round((combo / tot) * 100) : 0;
+        $("kpi-combo-share").textContent = `${comboPct}% tổng doanh thu`;
+        const checkinPct = sold > 0 ? Math.round((checked / sold) * 100) : 0;
+        $("kpi-checkin-rate").textContent = `${checkinPct}%`;
+        $("kpi-invoices-sub").textContent = `${data.totalInvoices || 0} hóa đơn đã thu (${checked}/${sold} vé đã soát)`;
+
+        // Channel & Source mix bars
+        const onlinePct = tot > 0 ? Math.round((online / tot) * 100) : 0;
+        const posPct = tot > 0 ? 100 - onlinePct : 0;
+        const seatPct = tot > 0 ? Math.round((seat / tot) * 100) : 0;
+        const fnbPct = tot > 0 ? 100 - seatPct : 0;
+
+        $("mix-channel-pct").textContent = `${onlinePct}% / ${posPct}%`;
+        $("bar-online-share").style.width = `${onlinePct}%`;
+        $("bar-pos-share").style.width = `${posPct}%`;
+        $("val-online-rev").textContent = fmtVnd(online);
+        $("val-pos-rev").textContent = fmtVnd(pos);
+
+        $("mix-source-pct").textContent = `${seatPct}% / ${fnbPct}%`;
+        $("bar-seat-share").style.width = `${seatPct}%`;
+        $("bar-combo-share").style.width = `${fnbPct}%`;
+        $("val-seat-rev").textContent = fmtVnd(seat);
+        $("val-combo-rev").textContent = fmtVnd(combo);
+
+        // Movie breakdown bar chart
+        const breakdown = Array.isArray(data.movieBreakdown) ? data.movieBreakdown : [];
+        const maxRev = Math.max(1, ...breakdown.map((m) => Number(m.revenue) || 0));
+        $("movie-revenue-bars").innerHTML = breakdown.map((m) => {
+            const pct = Math.max(2, Math.round(((Number(m.revenue) || 0) / maxRev) * 100));
+            return `
+                <div class="bar-row">
+                    <div class="bar-row-head">
+                        <span><strong>${esc(m.title)}</strong> <span class="muted-text">(${m.showtimeCount} suất · ${m.ticketsSold} vé)</span></span>
+                        <strong class="mono">${fmtVnd(m.revenue)}</strong>
+                    </div>
+                    <div class="bar-track"><div class="bar-fill" style="width:${m.revenue > 0 ? pct : 0}%"></div></div>
+                </div>`;
+        }).join("");
+
+        renderInvoiceLedger();
+    }
+
+    function renderInvoiceLedger() {
+        const tbody = $("ledger-table-body");
+        const invoices = state.dashboardReport && Array.isArray(state.dashboardReport.invoices)
+            ? state.dashboardReport.invoices : [];
+        const kw = ($("ledger-search-input")?.value || "").trim().toLowerCase();
+        const ch = $("ledger-channel-filter")?.value || "ALL";
+        const filtered = invoices.filter((inv) => {
+            if (ch !== "ALL" && inv.bookingChannel !== ch) return false;
+            if (!kw) return true;
+            return `${inv.invoiceCode} ${inv.customerName} ${inv.movieTitle}`.toLowerCase().includes(kw);
+        });
+        if (!filtered.length) {
+            tbody.innerHTML = `<tr><td colspan="9" class="muted-text" style="text-align:center;padding:24px">Chưa có hóa đơn phù hợp.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = filtered.map((inv) => `
+            <tr>
+                <td data-label="Mã hóa đơn" class="mono"><strong>${esc(inv.invoiceCode)}</strong></td>
+                <td data-label="Khách hàng">${esc(inv.customerName)}<br><span class="muted-text">${esc(inv.customerPhone)}</span></td>
+                <td data-label="Phim & Phòng">${esc(inv.movieTitle)}<br><span class="muted-text">${esc(inv.auditoriumName)}</span></td>
+                <td data-label="Kênh"><span class="badge ${inv.bookingChannel === "ONLINE" ? "badge-sky" : "badge-gold"}">${inv.bookingChannel === "ONLINE" ? "Online" : "POS"}</span><br><span class="muted-text">${esc(PAYMENT_LABELS[inv.paymentMethod] || inv.paymentMethod)}</span></td>
+                <td data-label="Combo">${esc(inv.comboSummary)}</td>
+                <td data-label="Tiền vé" class="num mono">${fmtVnd(inv.seatTotal)}</td>
+                <td data-label="Tiền F&B" class="num mono">${fmtVnd(inv.comboTotal)}</td>
+                <td data-label="Tổng thu" class="num mono"><strong>${fmtVnd(inv.totalAmount)}</strong></td>
+                <td data-label="Trạng thái"><span class="badge ${inv.paymentStatus === "REFUNDED" ? "badge-danger" : "badge-emerald"}">${esc(STATUS_LABELS[inv.paymentStatus || "PAID"] || "Đã thu")}</span></td>
+            </tr>`).join("");
+    }
+
+    /* ==================== MANAGER: MOVIES & SHOWTIMES ==================== */
+    async function loadScheduleWorkspace() {
+        const [mRes, aRes, sRes] = await Promise.all([
+            apiFetch("/api/movies?status=ALL"),
+            apiFetch("/api/auditoriums"),
+            apiFetch("/api/showtimes")
+        ]);
+        state.allMovies = Array.isArray(mRes.data) ? mRes.data : [];
+        state.auditoriums = Array.isArray(aRes.data) ? aRes.data : [];
+        state.showtimes = Array.isArray(sRes.data) ? sRes.data : [];
+
+        // Populate showtime creation dropdowns
+        const schedMovies = state.allMovies.filter((m) => m.status !== "ENDED");
+        $("sched-movie-id").innerHTML = schedMovies.map((m) =>
+            `<option value="${m.movieId}" data-dur="${m.durationMinutes}">${esc(m.title)} (${m.durationMinutes} phút)</option>`
+        ).join("");
+        $("sched-auditorium-id").innerHTML = state.auditoriums.map((a) =>
+            `<option value="${a.auditoriumId}">${esc(a.name)} — ${a.totalSeats} ghế</option>`
+        ).join("");
+
+        if (!$("sched-date").value) $("sched-date").value = todayIso();
+        updateScheduleEndPreview();
+
+        // Populate timeline date picker
+        const dates = [...new Set([todayIso(), ...state.showtimes.map((s) => (s.startTime || "").slice(0, 10)).filter(Boolean)])].sort();
+        const prevDate = $("timeline-date").value;
+        $("timeline-date").innerHTML = dates.map((d) => `<option value="${d}">${fmtDateVi(d)}</option>`).join("");
+        if (prevDate && dates.includes(prevDate)) $("timeline-date").value = prevDate;
+
+        renderScheduleTimeline();
+        renderShowtimesTable();
+        renderMoviesAdminTable();
+    }
+
+    function updateScheduleEndPreview() {
+        const opt = $("sched-movie-id").selectedOptions[0];
+        const dur = opt ? Number(opt.dataset.dur) || 120 : 120;
+        const dateVal = $("sched-date").value;
+        const timeVal = $("sched-time").value;
+        if (!dateVal || !timeVal) return;
+        const start = new Date(`${dateVal}T${timeVal}:00`);
+        if (Number.isNaN(start.getTime())) return;
+        const end = new Date(start.getTime() + (dur + 15) * 60000);
+        const pad = (n) => String(n).padStart(2, "0");
+        const endStr = `${pad(end.getHours())}:${pad(end.getMinutes())} (${pad(end.getDate())}/${pad(end.getMonth() + 1)})`;
+        $("sched-end-preview").textContent = `Khóa phòng dự kiến: ${timeVal} → ${endStr} (${dur} phút phim + 15 phút dọn phòng).`;
+    }
+
+    function renderScheduleTimeline() {
+        const day = $("timeline-date").value || todayIso();
+        const dayShows = state.showtimes.filter((s) => (s.startTime || "").startsWith(day));
+        const dayStartMin = 8 * 60; // 08:00
+        const daySpanMin = 16 * 60; // 08:00 -> 24:00
+
+        const toMins = (ts) => {
+            if (!ts || ts.length < 16) return dayStartMin;
+            return Number(ts.slice(11, 13)) * 60 + Number(ts.slice(14, 16));
+        };
+
+        $("schedule-timeline").innerHTML = state.auditoriums.map((a) => {
+            const roomShows = dayShows.filter((s) => s.auditoriumId === a.auditoriumId);
+            const blocks = roomShows.map((s) => {
+                const startM = toMins(s.startTime);
+                const endM = Math.max(startM + 60, toMins(s.endTime));
+                const leftPct = Math.max(0, Math.min(98, ((startM - dayStartMin) / daySpanMin) * 100));
+                const widthPct = Math.max(4, Math.min(100 - leftPct, ((endM - startM) / daySpanMin) * 100));
+                const bufPct = Math.min(40, (15 / Math.max(30, endM - startM)) * 100);
+                const tip = `${s.movieTitle}: ${fmtTimeOnly(s.startTime)}–${fmtTimeOnly(s.endTime)} (gồm 15p dọn)`;
+                return `<div class="tl-block" style="left:${leftPct}%;width:${widthPct}%" title="${esc(tip)}">
+                    <span>${fmtTimeOnly(s.startTime)} ${esc(s.movieTitle)}</span>
+                    <span class="tl-buffer" style="width:${bufPct}%"></span>
+                </div>`;
+            }).join("");
+            return `
+                <div class="tl-room">
+                    <div class="tl-room-name">${esc(a.name)}</div>
+                    <div class="tl-track">${blocks || `<span class="muted-text" style="padding:11px 12px;display:inline-block">Chưa có lịch chiếu</span>`}</div>
+                </div>`;
+        }).join("");
     }
 
     function renderShowtimesTable() {
         const tbody = $("showtimes-table-body");
-        if (!tbody) return;
         if (!state.showtimes.length) {
-            tbody.innerHTML = `<tr><td colspan="7" class="t-empty">Chưa có suất chiếu.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="muted-text" style="text-align:center;padding:24px">Chưa có suất chiếu nào.</td></tr>`;
             return;
         }
         tbody.innerHTML = state.showtimes.map((s) => `
             <tr>
-                <td class="t-code">SC${s.showtimeId}</td>
-                <td>${escapeHtml(s.movieTitle)}<small>${escapeHtml(s.durationMinutes)} phút</small></td>
-                <td>${escapeHtml(s.auditoriumName)}</td>
-                <td>${escapeHtml(fmtDateTime(s.startTime))}</td>
-                <td>${escapeHtml(fmtDateTime(s.endTime))}</td>
-                <td class="num">${escapeHtml(formatVnd(s.basePrice))}</td>
-                <td class="num">${escapeHtml(s.availableSeats)}/${escapeHtml(s.totalSeats)}</td>
-            </tr>`).join("");
-    }
-
-    function populateTimelineDates() {
-        const sel = $("timeline-date");
-        if (!sel) return;
-        const keys = Array.from(new Set(state.showtimes.map((s) => dayKey(s.startTime)))).sort();
-        if (!keys.length) {
-            sel.innerHTML = "";
-            return;
-        }
-        if (!state.timelineDate || !keys.includes(state.timelineDate)) {
-            const now = new Date();
-            const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-            state.timelineDate = keys.includes(today) ? today : keys[0];
-        }
-        sel.innerHTML = keys.map((k) => `<option value="${k}" ${k === state.timelineDate ? "selected" : ""}>${escapeHtml(dayLabel(k))}</option>`).join("");
-    }
-
-    function renderTimeline() {
-        const box = $("schedule-timeline");
-        if (!box || !state.auditoriums.length) return;
-        const DAY_START = 8;
-        const DAY_HOURS = 16; // 08:00 → 24:00
-        if (!state.timelineDate) return;
-        const dayStart = new Date(state.timelineDate + "T00:00:00");
-        dayStart.setHours(DAY_START);
-        const span = DAY_HOURS * 3600000;
-        const pct = (d) => Math.max(0, Math.min(100, ((d - dayStart) / span) * 100));
-
-        let axis = `<div class="tl-axis" aria-hidden="true">`;
-        for (let h = DAY_START; h <= DAY_START + DAY_HOURS; h += 2) {
-            axis += `<span style="left:${((h - DAY_START) / DAY_HOURS) * 100}%">${pad(h)}:00</span>`;
-        }
-        axis += `</div>`;
-
-        const rows = state.auditoriums.map((a) => {
-            const shows = state.showtimes.filter((s) => s.auditoriumId === a.auditoriumId && dayKey(s.startTime) === state.timelineDate);
-            const blocks = shows.map((s) => {
-                const start = parseTs(s.startTime);
-                const end = parseTs(s.endTime);
-                const left = pct(start);
-                const width = Math.max(0.6, pct(end) - left);
-                const cleanShare = Math.min(100, (15 * 60000) / Math.max(1, end - start) * 100);
-                const isNew = s.showtimeId === state.lastCreatedShowtimeId;
-                const label = `${s.movieTitle}, ${fmtTime(s.startTime)} đến ${fmtTime(s.endTime)}, đã gồm 15 phút dọn phòng`;
-                return `<div class="tl-block${isNew ? " is-new" : ""}" style="left:${left}%;width:${width}%" title="${escapeHtml(label)}" role="listitem" aria-label="${escapeHtml(label)}">
-                    <span class="tl-play">${escapeHtml(s.movieTitle)}<small>${escapeHtml(fmtTime(s.startTime))}–${escapeHtml(fmtTime(s.endTime))}</small></span>
-                    <span class="tl-clean" style="width:${cleanShare}%"></span>
-                </div>`;
-            }).join("");
-            return `<div class="tl-row">
-                <div class="tl-room">${escapeHtml(roomShort(a.name))}<small>${escapeHtml(a.roomType)}</small></div>
-                <div class="tl-track" role="list" aria-label="Lịch ${escapeHtml(a.name)}">${blocks}</div>
-            </div>`;
-        }).join("");
-        box.innerHTML = axis + rows;
-    }
-
-    async function submitShowtimeCreation(movieId, auditoriumId, startTime, basePrice) {
-        const resp = await postJson("/api/showtimes", { movieId, auditoriumId, startTime, basePrice });
-        const data = await readJson(resp, { success: false, message: "Không tạo được suất chiếu." });
-        showBanner(data.message, data.success ? "success" : "error");
-        if (data.success && data.showtime) {
-            state.lastCreatedShowtimeId = data.showtime.showtimeId;
-            state.timelineDate = dayKey(data.showtime.startTime);
-            await loadShowtimes();
-        }
-    }
-
-    function initScheduleHandlers() {
-        $("timeline-date").addEventListener("change", (e) => {
-            state.timelineDate = e.target.value;
-            renderTimeline();
-        });
-
-        const createForm = $("create-showtime-form");
-        createForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (!formValid(createForm)) return;
-            const start = parseViInput($("sched-start-time").value);
-            if (!start) {
-                showBanner("Ngày giờ không hợp lệ. Nhập dạng 15/11/2026 20:30.", "error");
-                $("sched-start-time").focus();
-                return;
-            }
-            await submitShowtimeCreation(
-                $("sched-movie-id").value,
-                $("sched-auditorium-id").value,
-                start,
-                $("sched-base-price").value
-            );
-        });
-
-        $("btn-test-br01-conflict").addEventListener("click", async () => {
-            if (!state.showtimes.length) return;
-            const first = state.showtimes[0];
-            $("sched-movie-id").value = String(first.movieId);
-            $("sched-auditorium-id").value = String(first.auditoriumId);
-            $("sched-start-time").value = toViInputValue(first.startTime);
-            await submitShowtimeCreation(first.movieId, first.auditoriumId, first.startTime, 95000);
-        });
-
-        const movieForm = $("save-movie-form");
-        movieForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (!formValid(movieForm)) return;
-            const resp = await postJson("/api/movies", {
-                action: "save",
-                title: $("movie-title-input").value,
-                genre: $("movie-genre-input").value,
-                durationMinutes: $("movie-duration-input").value,
-                ageRating: $("movie-rating-input").value,
-                status: $("movie-status-input").value,
-                director: $("movie-director-input").value,
-                castList: $("movie-cast-input").value
-            });
-            const data = await readJson(resp, { success: false, message: "Không lưu được phim." });
-            showBanner(data.message, data.success ? "success" : "error");
-            if (data.success) {
-                $("movie-title-input").value = "";
-                await Promise.all([loadAllMovies(), loadMovies($("search-movie-kw").value, $("filter-movie-status").value)]);
-            }
-        });
-    }
-
-    // =========================================================================
-    // 11. COMBO F&B (CSD04)
-    // =========================================================================
-    function comboStatusTag(status) {
-        if (status === "AVAILABLE") return `<span class="tag tag-ok">Đang bán</span>`;
-        if (status === "OUT_OF_STOCK") return `<span class="tag">Hết hàng</span>`;
-        return `<span class="tag tag-bad">Ngừng bán</span>`;
-    }
-
-    function renderCombosTable() {
-        const tbody = $("combos-table-body");
-        if (!tbody) return;
-        if (!state.combos.length) {
-            tbody.innerHTML = `<tr><td colspan="6" class="t-empty">Chưa có combo nào.</td></tr>`;
-            return;
-        }
-        tbody.innerHTML = state.combos.map((c) => `
-            <tr>
-                <td class="t-code">${escapeHtml(c.comboCode)}</td>
-                <td>${escapeHtml(c.name)}<small>${escapeHtml(c.itemsIncluded)}</small></td>
-                <td class="num">${escapeHtml(formatVnd(c.price))}</td>
-                <td class="num">${escapeHtml(c.stockQuantity)}</td>
-                <td>${comboStatusTag(c.status)}</td>
-                <td class="t-actions">
-                    <button type="button" class="btn btn-quiet btn-sm" data-edit-combo="${c.comboId}">Sửa</button>
-                    <button type="button" class="btn ${c.status === "AVAILABLE" ? "btn-danger" : "btn-quiet"} btn-sm" data-toggle-combo="${c.comboId}">
-                        ${c.status === "AVAILABLE" ? "Ngừng bán" : "Mở bán"}
-                    </button>
+                <td data-label="ID" class="mono">#${s.showtimeId}</td>
+                <td data-label="Phim"><strong>${esc(s.movieTitle)}</strong></td>
+                <td data-label="Phòng">${esc(s.auditoriumName)}</td>
+                <td data-label="Khung giờ" class="mono">${fmtDateVi((s.startTime || "").slice(0, 10))} · ${fmtTimeOnly(s.startTime)}–${fmtTimeOnly(s.endTime)}</td>
+                <td data-label="Giá gốc" class="num mono">${fmtVnd(s.basePrice)}</td>
+                <td data-label="Ghế trống" class="num mono">${s.availableSeats}/${s.totalSeats}</td>
+                <td data-label="Thao tác" class="actions-col">
+                    <button type="button" class="btn btn-ghost btn-sm" data-cancel-showtime="${s.showtimeId}">Hủy suất</button>
                 </td>
             </tr>`).join("");
+    }
 
-        tbody.querySelectorAll("[data-edit-combo]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const c = state.combos.find((x) => x.comboId === parseInt(btn.dataset.editCombo, 10));
-                if (!c) return;
-                $("combo-id-input").value = c.comboId;
-                $("combo-code-input").value = c.comboCode;
-                $("combo-name-input").value = c.name;
-                $("combo-items-input").value = c.itemsIncluded;
-                $("combo-price-input").value = c.price;
-                $("combo-stock-input").value = c.stockQuantity;
-                $("combo-form-title").textContent = `Sửa combo ${c.comboCode}`;
-                $("combo-name-input").focus();
-            });
+    async function handleCreateShowtime(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const startTime = `${$("sched-date").value} ${$("sched-time").value}:00`;
+        const { data } = await apiFetch("/api/showtimes", {
+            method: "POST",
+            body: {
+                movieId: $("sched-movie-id").value,
+                auditoriumId: $("sched-auditorium-id").value,
+                startTime,
+                basePrice: $("sched-base-price").value
+            }
         });
-        tbody.querySelectorAll("[data-toggle-combo]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                const resp = await postJson("/api/combos", { action: "toggle", comboId: btn.dataset.toggleCombo });
-                const data = await readJson(resp, { success: false, message: "Không cập nhật được combo." });
-                showBanner(data.message, data.success ? "success" : "error");
-                await loadCombos();
-            });
+        showToast(data.message || "Đã xử lý lịch chiếu.", data.success ? "success" : "error");
+        if (data.success) {
+            form.classList.remove("was-submitted");
+            await loadScheduleWorkspace();
+        }
+    }
+
+    async function handleCancelShowtime(showtimeId) {
+        const ok = await confirmDialog(
+            "Hủy suất chiếu",
+            `Bạn muốn hủy suất chiếu #${showtimeId}? Hệ thống chỉ cho phép hủy khi suất chưa có vé đã bán.`,
+            "Hủy suất chiếu"
+        );
+        if (!ok) return;
+        const { data } = await apiFetch("/api/showtimes", {
+            method: "POST",
+            body: { action: "cancel", showtimeId }
         });
+        showToast(data.message || "Đã xử lý hủy suất chiếu.", data.success ? "success" : "error");
+        await loadScheduleWorkspace();
+    }
+
+    function renderMoviesAdminTable() {
+        const tbody = $("movies-admin-table-body");
+        tbody.innerHTML = state.allMovies.map((m) => `
+            <tr>
+                <td data-label="Phim"><strong>${esc(m.title)}</strong><br><span class="muted-text">${esc(m.ageRating)} · ĐD: ${esc(m.director || "—")}</span></td>
+                <td data-label="Thể loại">${esc(m.genre)}</td>
+                <td data-label="Thời lượng" class="num mono">${m.durationMinutes}p</td>
+                <td data-label="Trạng thái"><span class="badge ${m.status === "SHOWING" ? "badge-emerald" : m.status === "COMING_SOON" ? "badge-gold" : "badge-muted"}">${esc(STATUS_LABELS[m.status] || m.status)}</span></td>
+                <td data-label="Thao tác" class="actions-col">
+                    <div class="row-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" data-edit-movie="${m.movieId}">Sửa</button>
+                        ${m.status !== "ENDED" ? `<button type="button" class="btn btn-ghost btn-sm" data-discontinue-movie="${m.movieId}">Ngừng</button>` : ""}
+                    </div>
+                </td>
+            </tr>`).join("");
+    }
+
+    function fillMovieForm(movieId) {
+        const m = state.allMovies.find((x) => x.movieId === Number(movieId));
+        if (!m) return;
+        $("movie-id-input").value = m.movieId;
+        $("movie-title-input").value = m.title || "";
+        $("movie-genre-input").value = m.genre || "";
+        $("movie-duration-input").value = m.durationMinutes || 120;
+        $("movie-rating-input").value = m.ageRating || "T13";
+        $("movie-release-input").value = (m.releaseDate || "2026-06-01").slice(0, 10);
+        $("movie-status-input").value = m.status || "SHOWING";
+        $("movie-director-input").value = m.director || "";
+        $("movie-cast-input").value = m.castList || "";
+        $("movie-desc-input").value = m.description || "";
+        $("movie-poster-input").value = m.posterUrl || "/posters/default.svg";
+        $("btn-save-movie").textContent = "Cập nhật phim";
+    }
+
+    function resetMovieForm() {
+        $("save-movie-form").reset();
+        $("save-movie-form").classList.remove("was-submitted");
+        $("movie-id-input").value = "0";
+        $("btn-save-movie").textContent = "Lưu phim";
+    }
+
+    async function handleSaveMovie(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const { data } = await apiFetch("/api/movies", {
+            method: "POST",
+            body: {
+                movieId: $("movie-id-input").value,
+                title: $("movie-title-input").value.trim(),
+                genre: $("movie-genre-input").value.trim(),
+                durationMinutes: $("movie-duration-input").value,
+                ageRating: $("movie-rating-input").value,
+                releaseDate: $("movie-release-input").value,
+                status: $("movie-status-input").value,
+                director: $("movie-director-input").value.trim(),
+                castList: $("movie-cast-input").value.trim(),
+                description: $("movie-desc-input").value.trim(),
+                posterUrl: $("movie-poster-input").value
+            }
+        });
+        showToast(data.message || "Đã lưu phim.", data.success ? "success" : "error");
+        if (data.success) {
+            resetMovieForm();
+            await loadScheduleWorkspace();
+        }
+    }
+
+    async function handleDiscontinueMovie(movieId) {
+        const m = state.allMovies.find((x) => x.movieId === Number(movieId));
+        const ok = await confirmDialog(
+            "Ngừng chiếu / Xóa phim",
+            `Chuyển phim "${m ? m.title : "#" + movieId}" sang Ngừng chiếu (hoặc xóa nếu chưa có lịch chiếu)?`,
+            "Xác nhận"
+        );
+        if (!ok) return;
+        const { data } = await apiFetch("/api/movies", {
+            method: "POST",
+            body: { action: "delete", movieId }
+        });
+        showToast(data.message || "Đã cập nhật trạng thái phim.", data.success ? "success" : "error");
+        await loadScheduleWorkspace();
+    }
+
+    /* ==================== STAFF & MANAGER: COMBOS F&B ==================== */
+    async function loadCombosAdmin() {
+        const { data } = await apiFetch("/api/combos?activeOnly=false");
+        state.combos = Array.isArray(data) ? data : [];
+        const tbody = $("combos-table-body");
+        tbody.innerHTML = state.combos.map((c) => {
+            const stCls = c.status === "AVAILABLE" ? "badge-emerald" : c.status === "OUT_OF_STOCK" ? "badge-gold" : "badge-muted";
+            const toggleLabel = c.status === "DISCONTINUED" ? "Mở lại" : "Ngừng bán";
+            return `
+                <tr>
+                    <td data-label="Mã" class="mono"><strong>${esc(c.comboCode)}</strong></td>
+                    <td data-label="Tên & Thành phần"><strong>${esc(c.name)}</strong><br><span class="muted-text">${esc(c.itemsIncluded)}</span></td>
+                    <td data-label="Đơn giá" class="num mono">${fmtVnd(c.price)}</td>
+                    <td data-label="Tồn kho" class="num mono">${c.stockQuantity}</td>
+                    <td data-label="Trạng thái"><span class="badge ${stCls}">${esc(STATUS_LABELS[c.status] || c.status)}</span></td>
+                    <td data-label="Thao tác" class="actions-col">
+                        <div class="row-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" data-edit-combo="${c.comboId}">Sửa</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-toggle-combo="${c.comboId}">${toggleLabel}</button>
+                        </div>
+                    </td>
+                </tr>`;
+        }).join("");
+    }
+
+    function fillComboForm(comboId) {
+        const c = state.combos.find((x) => x.comboId === Number(comboId));
+        if (!c) return;
+        $("combo-id-input").value = c.comboId;
+        $("combo-code-input").value = c.comboCode || "";
+        $("combo-name-input").value = c.name || "";
+        $("combo-items-input").value = c.itemsIncluded || "";
+        $("combo-desc-input").value = c.description || "";
+        $("combo-price-input").value = c.price || 0;
+        $("combo-stock-input").value = c.stockQuantity || 0;
+        $("btn-save-combo").textContent = "Cập nhật Combo";
     }
 
     function resetComboForm() {
+        $("save-combo-form").reset();
+        $("save-combo-form").classList.remove("was-submitted");
         $("combo-id-input").value = "0";
-        $("combo-code-input").value = "";
-        $("combo-name-input").value = "";
-        $("combo-items-input").value = "1 Bắp phô mai (XL) + 2 Pepsi (L)";
-        $("combo-price-input").value = "125000";
-        $("combo-stock-input").value = "100";
-        $("combo-form-title").textContent = "Thêm hoặc sửa combo";
+        $("btn-save-combo").textContent = "Lưu Combo";
     }
 
-    function initComboHandlers() {
-        resetComboForm();
-        const form = $("save-combo-form");
-        form.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (!formValid(form)) return;
-            const resp = await postJson("/api/combos", {
-                action: "save",
+    async function handleSaveCombo(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const { data } = await apiFetch("/api/combos", {
+            method: "POST",
+            body: {
                 comboId: $("combo-id-input").value,
-                comboCode: $("combo-code-input").value,
-                name: $("combo-name-input").value,
-                itemsIncluded: $("combo-items-input").value,
+                comboCode: $("combo-code-input").value.trim(),
+                name: $("combo-name-input").value.trim(),
+                itemsIncluded: $("combo-items-input").value.trim(),
+                description: $("combo-desc-input").value.trim(),
                 price: $("combo-price-input").value,
                 stockQuantity: $("combo-stock-input").value
-            });
-            const data = await readJson(resp, { success: false, message: "Không lưu được combo." });
-            showBanner(data.message, data.success ? "success" : "error");
-            if (data.success) {
-                resetComboForm();
-                await loadCombos();
             }
         });
-        $("btn-reset-combo-form").addEventListener("click", resetComboForm);
-    }
-
-    // =========================================================================
-    // 12. SOÁT VÉ & DOANH THU (CSD05)
-    // =========================================================================
-    const GATE_TEXT = {
-        CHECKIN_SUCCESS: { cls: "status-ok", text: "Hợp lệ · mời vào" },
-        ALREADY_CHECKED_IN: { cls: "status-low", text: "Đã soát rồi" },
-        TICKET_CANCELLED: { cls: "status-out", text: "Vé đã hủy" },
-        TICKET_NOT_FOUND: { cls: "status-out", text: "Không tồn tại" },
-        EMPTY_CODE: { cls: "status-past", text: "Thiếu mã" }
-    };
-
-    async function performQrCheckin(code) {
-        const resp = await postJson("/api/booking/checkin", { code });
-        const data = await readJson(resp, { success: false, code: "ERROR", message: "Không soát được vé." });
-        const box = $("checkin-result-box");
-        const verdict = GATE_TEXT[data.code] || { cls: data.success ? "status-ok" : "status-out", text: data.success ? "Hợp lệ" : "Từ chối" };
-        const t = data.ticket;
-        box.className = "gate-result " + (data.success ? "is-valid" : "is-invalid");
-        box.innerHTML = `
-            <div class="gate-verdict">
-                <span class="status ${verdict.cls}">${escapeHtml(verdict.text)}</span>
-                ${t ? `<span class="flap" aria-hidden="true">${flapMarkup(t.seatCode)}</span>` : ""}
-            </div>
-            ${t ? `<p>${escapeHtml(t.movieTitle)} · ${escapeHtml(t.auditoriumName)} · ${escapeHtml(fmtDateTime(t.startTime))}</p>` : ""}
-            <p class="gate-detail">${escapeHtml(data.message)}</p>`;
-        await loadDashboardAndTickets();
-    }
-
-    function initCheckinHandlers() {
-        const form = $("qr-checkin-form");
-        form.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (!formValid(form)) return;
-            await performQrCheckin($("qr-code-input").value.trim());
-        });
-        document.querySelectorAll("[data-sample-qr]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                $("qr-code-input").value = btn.dataset.sampleQr;
-                await performQrCheckin(btn.dataset.sampleQr);
-            });
-        });
-    }
-
-    function ticketStatusTag(status) {
-        if (status === "ISSUED") return `<span class="tag tag-dark">Chưa soát</span>`;
-        if (status === "CHECKED_IN") return `<span class="tag tag-ok">Đã soát</span>`;
-        if (status === "CANCELLED") return `<span class="tag tag-bad">Đã hủy</span>`;
-        return `<span class="tag">${escapeHtml(status)}</span>`;
-    }
-
-    async function loadDashboardAndTickets() {
-        if (!hasRole("STAFF", "MANAGER")) return;
-        const isManager = hasRole("MANAGER");
-        const [repResp, tktResp] = await Promise.all([
-            isManager ? apiFetch("/api/reports/dashboard") : Promise.resolve(null),
-            apiFetch("/api/booking/tickets")
-        ]);
-        const rep = repResp && repResp.ok ? await readJson(repResp, null) : null;
-        const tickets = tktResp.ok ? await readJson(tktResp, []) : [];
-
-        const kpiBoard = document.querySelector(".kpi-board");
-        kpiBoard.classList.toggle("is-locked", !rep);
-        $("kpi-locked").hidden = !!rep;
-        const movieBody = $("movie-rev-table-body");
-        if (!rep) {
-            ["kpi-total-revenue", "kpi-seat-revenue", "kpi-combo-revenue"].forEach((id) => flap($(id), "— ₫"));
-            flap($("kpi-tickets-count"), "—");
-            $("kpi-channel-split").textContent = "Online — · Quầy —";
-            $("kpi-checkin-breakdown").textContent = "Đã soát — · Đã hủy —";
-            movieBody.innerHTML = `<tr><td colspan="5" class="t-empty">Báo cáo doanh thu chỉ hiển thị với tài khoản Quản lý rạp.</td></tr>`;
-        } else {
-            flap($("kpi-total-revenue"), formatVnd(rep.totalRevenue));
-            flap($("kpi-seat-revenue"), formatVnd(rep.seatRevenue));
-            flap($("kpi-combo-revenue"), formatVnd(rep.comboRevenue));
-            flap($("kpi-tickets-count"), String(rep.ticketsSold));
-            $("kpi-channel-split").textContent = `Online ${formatVnd(rep.onlineRevenue)} · Quầy ${formatVnd(rep.posRevenue)} · ${rep.totalInvoices} hóa đơn`;
-            $("kpi-checkin-breakdown").textContent = `Đã soát ${rep.checkedInTickets} · Đã hủy ${rep.cancelledTickets}`;
-            const max = Math.max(1, ...rep.movieBreakdown.map((m) => m.revenue));
-            movieBody.innerHTML = rep.movieBreakdown.map((m) => `
-                <tr>
-                    <td>${escapeHtml(m.title)}</td>
-                    <td class="num">${escapeHtml(m.showtimeCount)}</td>
-                    <td class="num">${escapeHtml(m.ticketsSold)}</td>
-                    <td class="num">${escapeHtml(formatVnd(m.revenue))}</td>
-                    <td class="bar-col"><span class="bar" aria-hidden="true"><span style="width:${(m.revenue / max) * 100}%"></span></span></td>
-                </tr>`).join("");
+        showToast(data.message || "Đã lưu Combo.", data.success ? "success" : "error");
+        if (data.success) {
+            resetComboForm();
+            await loadCombosAdmin();
         }
+    }
 
-        const tktBody = $("tickets-table-body");
-        if (!tickets.length) {
-            tktBody.innerHTML = `<tr><td colspan="7" class="t-empty">Chưa có vé nào được phát hành.</td></tr>`;
+    async function handleToggleCombo(comboId) {
+        const { data } = await apiFetch("/api/combos", {
+            method: "POST",
+            body: { action: "toggle", comboId }
+        });
+        showToast(data.message || "Đã đổi trạng thái Combo.", data.success ? "success" : "error");
+        await loadCombosAdmin();
+    }
+
+    /* ==================== MANAGER: USER MANAGEMENT ==================== */
+    async function loadUsersAdmin() {
+        const role = $("users-role-filter")?.value || "ALL";
+        const kw = ($("users-search-input")?.value || "").trim();
+        const { ok, data } = await apiFetch(`/api/users?role=${encodeURIComponent(role)}&keyword=${encodeURIComponent(kw)}`);
+        if (!ok || !Array.isArray(data)) return;
+        state.users = data;
+
+        const tbody = $("users-table-body");
+        if (!state.users.length) {
+            tbody.innerHTML = `<tr><td colspan="6" class="muted-text" style="text-align:center;padding:24px">Không tìm thấy tài khoản nào.</td></tr>`;
             return;
         }
-        tktBody.innerHTML = tickets.map((t) => `
-            <tr>
-                <td class="t-code">${escapeHtml(t.ticketCode)}</td>
-                <td>${escapeHtml(t.customerName)}</td>
-                <td>${escapeHtml(t.movieTitle)}<small>${escapeHtml(roomShort(t.auditoriumName))} · ${escapeHtml(fmtDateTime(t.startTime))}</small></td>
-                <td class="t-code">${escapeHtml(t.seatCode)}<small>${escapeHtml(SEAT_TIER_LABEL[t.seatType] || t.seatType)}</small></td>
-                <td class="num">${escapeHtml(formatVnd(t.ticketPrice))}</td>
-                <td>${ticketStatusTag(t.ticketStatus)}</td>
-                <td class="t-actions">
-                    ${t.ticketStatus === "ISSUED" ? `
-                        <button type="button" class="btn btn-quiet btn-sm" data-quick-checkin="${escapeHtml(t.ticketCode)}">Soát</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-cancel-ticket="${escapeHtml(t.ticketCode)}">Hủy vé</button>` : ""}
-                </td>
-            </tr>`).join("");
-
-        tktBody.querySelectorAll("[data-quick-checkin]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                $("qr-code-input").value = btn.dataset.quickCheckin;
-                await performQrCheckin(btn.dataset.quickCheckin);
-                $("checkin-result-box").scrollIntoView({ block: "nearest", behavior: reduceMotion.matches ? "auto" : "smooth" });
-            });
-        });
-        tktBody.querySelectorAll("[data-cancel-ticket]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                const code = btn.dataset.cancelTicket;
-                if (!window.confirm(`Hủy vé ${code}? Ghế sẽ được trả về trạng thái trống.`)) return;
-                const resp = await postJson("/api/booking/cancel", { ticketCode: code });
-                const data = await readJson(resp, { success: false, message: "Không hủy được vé." });
-                showBanner(data.message, data.success ? "success" : "error");
-                await loadShowtimes();
-                await Promise.all([loadSeatMap(state.selectedShowtimeId), loadDashboardAndTickets()]);
-            });
-        });
+        const myId = state.user ? state.user.userId : -1;
+        tbody.innerHTML = state.users.map((u) => {
+            const roleBadge = u.role === "MANAGER" ? "badge-danger" : u.role === "STAFF" ? "badge-gold" : "badge-sky";
+            const isSelf = u.userId === myId;
+            return `
+                <tr>
+                    <td data-label="Tài khoản" class="mono"><strong>@${esc(u.username)}</strong>${isSelf ? ` <span class="badge badge-muted">Bạn</span>` : ""}</td>
+                    <td data-label="Họ tên"><strong>${esc(u.fullName)}</strong></td>
+                    <td data-label="Liên hệ">${esc(u.email)}<br><span class="muted-text mono">${esc(u.phone)}</span></td>
+                    <td data-label="Vai trò"><span class="badge ${roleBadge}">${esc(ROLE_LABELS[u.role] || u.role)}</span></td>
+                    <td data-label="Trạng thái"><span class="badge ${u.status === "ACTIVE" ? "badge-emerald" : "badge-danger"}">${esc(STATUS_LABELS[u.status] || u.status)}</span></td>
+                    <td data-label="Thao tác" class="actions-col">
+                        <div class="row-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" data-edit-user="${u.userId}">Sửa</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-reset-pwd="${u.userId}">Đổi MK</button>
+                            ${!isSelf ? `<button type="button" class="btn btn-ghost btn-sm" data-toggle-user="${u.userId}">${u.status === "LOCKED" ? "Mở khóa" : "Khóa"}</button>` : ""}
+                        </div>
+                    </td>
+                </tr>`;
+        }).join("");
     }
 
-    // =========================================================================
-    // 13. KHỞI ĐỘNG
-    // =========================================================================
-    function initAuthHandlers() {
-        document.querySelectorAll("[data-quick-login]").forEach((chip) => {
-            chip.addEventListener("click", () => {
-                const [username, password] = chip.dataset.quickLogin.split(":");
-                performLogin(username, password);
-            });
+    function openUserModal(user = null) {
+        const form = $("user-modal-form");
+        form.reset();
+        form.classList.remove("was-submitted");
+        $("um-error-banner").hidden = true;
+
+        if (user) {
+            $("user-modal-title").textContent = `Chỉnh sửa tài khoản @${user.username}`;
+            $("um-user-id").value = user.userId;
+            $("um-username").value = user.username;
+            $("um-username").disabled = true;
+            $("um-username").required = false;
+            $("um-role").value = user.role;
+            $("um-fullname").value = user.fullName;
+            $("um-email").value = user.email;
+            $("um-phone").value = user.phone;
+            $("um-password-group").hidden = true;
+            $("um-password").required = false;
+            $("um-submit-btn").textContent = "Cập nhật";
+        } else {
+            $("user-modal-title").textContent = "Tạo tài khoản nhân sự / thành viên";
+            $("um-user-id").value = "0";
+            $("um-username").disabled = false;
+            $("um-username").required = true;
+            $("um-role").value = "STAFF";
+            $("um-password-group").hidden = false;
+            $("um-password").required = true;
+            $("um-submit-btn").textContent = "Tạo tài khoản";
+        }
+        openDialog("user-modal");
+    }
+
+    async function handleUserModalSubmit(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const errBox = $("um-error-banner");
+        errBox.hidden = true;
+        const userId = Number($("um-user-id").value) || 0;
+        const payload = userId > 0
+            ? {
+                action: "update",
+                userId,
+                fullName: $("um-fullname").value.trim(),
+                email: $("um-email").value.trim(),
+                phone: $("um-phone").value.trim(),
+                role: $("um-role").value
+            }
+            : {
+                action: "create",
+                username: $("um-username").value.trim(),
+                password: $("um-password").value,
+                fullName: $("um-fullname").value.trim(),
+                email: $("um-email").value.trim(),
+                phone: $("um-phone").value.trim(),
+                role: $("um-role").value
+            };
+
+        const { data } = await apiFetch("/api/users", { method: "POST", body: payload });
+        if (!data.success) {
+            errBox.textContent = data.message || "Không thể lưu tài khoản.";
+            errBox.hidden = false;
+            return;
+        }
+        closeDialog("user-modal");
+        showToast(data.message, "success");
+        await loadUsersAdmin();
+    }
+
+    async function handleToggleUserStatus(userId) {
+        const u = state.users.find((x) => x.userId === Number(userId));
+        if (!u) return;
+        const locking = u.status !== "LOCKED";
+        const ok = await confirmDialog(
+            locking ? "Khóa tài khoản" : "Mở khóa tài khoản",
+            locking
+                ? `Khóa tài khoản @${u.username} (${u.fullName})? Toàn bộ phiên đăng nhập hiện tại của tài khoản này sẽ bị thu hồi ngay lập tức.`
+                : `Mở khóa tài khoản @${u.username} để cho phép đăng nhập trở lại?`,
+            locking ? "Khóa ngay" : "Mở khóa"
+        );
+        if (!ok) return;
+        const { data } = await apiFetch("/api/users", {
+            method: "POST",
+            body: { action: "toggleStatus", userId }
         });
-        $("btn-logout").addEventListener("click", performLogout);
-        const loginForm = $("login-dialog-form");
-        loginForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (!formValid(loginForm)) return;
-            const ok = await performLogin($("login-username-input").value, $("login-password-input").value);
-            if (ok) {
-                $("login-modal").close();
-                $("login-password-input").value = "";
+        showToast(data.message, data.success ? "success" : "error");
+        await loadUsersAdmin();
+    }
+
+    function openResetPwdModal(userId) {
+        const u = state.users.find((x) => x.userId === Number(userId));
+        if (!u) return;
+        $("reset-pwd-form").reset();
+        $("reset-pwd-form").classList.remove("was-submitted");
+        $("rp-user-id").value = u.userId;
+        $("rp-target-desc").textContent = `Đặt lại mật khẩu mới cho tài khoản @${u.username} (${u.fullName}). Các phiên đăng nhập cũ sẽ bị đăng xuất.`;
+        openDialog("reset-pwd-modal");
+    }
+
+    async function handleResetPwdSubmit(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const { data } = await apiFetch("/api/users", {
+            method: "POST",
+            body: {
+                action: "resetPassword",
+                userId: $("rp-user-id").value,
+                newPassword: $("rp-new-password").value
             }
         });
+        showToast(data.message, data.success ? "success" : "error");
+        if (data.success) closeDialog("reset-pwd-modal");
     }
 
-    document.addEventListener("DOMContentLoaded", async () => {
-        initFormValidation();
-        initDialogs();
-        initTabs();
-        initAuthHandlers();
-        initBookingHandlers();
-        initPosHandlers();
-        initScheduleHandlers();
-        initComboHandlers();
-        initCheckinHandlers();
-        restoreSession();
-        tickClock();
-        setInterval(tickClock, 15000);
-        await validateSession();
-        await loadInitialData();
-    });
+    /* ==================== PROFILE & CHANGE PASSWORD ==================== */
+    function syncProfileForm() {
+        if (!state.user) return;
+        $("profile-avatar-lg").textContent = initialsOf(state.user.fullName);
+        $("profile-meta-line").textContent = `@${state.user.username} · ${ROLE_LABELS[state.user.role] || state.user.role}`;
+        $("prof-fullname").value = state.user.fullName || "";
+        $("prof-email").value = state.user.email || "";
+        $("prof-phone").value = state.user.phone || "";
+    }
+
+    async function handleProfileUpdate(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const { data } = await apiFetch("/api/auth/profile", {
+            method: "POST",
+            body: {
+                fullName: $("prof-fullname").value.trim(),
+                email: $("prof-email").value.trim(),
+                phone: $("prof-phone").value.trim()
+            }
+        });
+        if (!data.success) {
+            showToast(data.message || "Cập nhật thất bại.", "error");
+            return;
+        }
+        state.user = data.user;
+        syncAuthUI();
+        form.classList.remove("was-submitted");
+        showToast(data.message, "success");
+    }
+
+    async function handleChangePassword(e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!validateForm(form)) return;
+        const newPwd = $("pwd-new").value;
+        const confirmPwd = $("pwd-confirm").value;
+        if (newPwd !== confirmPwd) {
+            showToast("Mật khẩu xác nhận không trùng khớp.", "error");
+            $("pwd-confirm").focus();
+            return;
+        }
+        const { data } = await apiFetch("/api/auth/change-password", {
+            method: "POST",
+            body: {
+                currentPassword: $("pwd-current").value,
+                newPassword: newPwd
+            }
+        });
+        showToast(data.message, data.success ? "success" : "error");
+        if (data.success) {
+            form.reset();
+            form.classList.remove("was-submitted");
+        }
+    }
+
+    /* ==================== EVENT WIRING ==================== */
+    function bindEvents() {
+        // Mobile nav toggle
+        $("btn-nav-toggle").addEventListener("click", () => {
+            const nav = $("primary-nav");
+            const open = nav.classList.toggle("is-open");
+            $("btn-nav-toggle").setAttribute("aria-expanded", String(open));
+        });
+
+        $("brand-home-link").addEventListener("click", (e) => {
+            e.preventDefault();
+            navigateTo(DEFAULT_VIEW_BY_ROLE[currentRole()] || "view-movies");
+        });
+
+        // Primary role-based nav links
+        $$("#primary-nav .nav-link").forEach((btn) => {
+            btn.addEventListener("click", () => navigateTo(btn.dataset.view));
+        });
+
+        // Header Auth & Profile buttons
+        $("btn-open-login").addEventListener("click", () => openAuthModal("login"));
+        $("btn-open-register").addEventListener("click", () => openAuthModal("register"));
+        $("btn-open-profile").addEventListener("click", () => navigateTo("view-profile"));
+        $("btn-logout").addEventListener("click", handleLogout);
+
+        // Auth modal tabs & submits
+        $$("[data-auth-mode]").forEach((btn) => {
+            btn.addEventListener("click", () => switchAuthMode(btn.dataset.authMode));
+        });
+        $("login-dialog-form").addEventListener("submit", handleLoginSubmit);
+        $("register-dialog-form").addEventListener("submit", handleRegisterSubmit);
+
+        // Close buttons & backdrop click on all native <dialog>s
+        $$("dialog.app-dialog").forEach((dlg) => {
+            dlg.addEventListener("click", (e) => {
+                if (e.target === dlg) {
+                    if (dlg.id === "confirm-modal") resolveConfirm(false);
+                    else dlg.close();
+                }
+            });
+            dlg.addEventListener("cancel", () => {
+                if (dlg.id === "confirm-modal" && state.confirmResolver) {
+                    const fn = state.confirmResolver;
+                    state.confirmResolver = null;
+                    fn(false);
+                }
+            });
+        });
+        $$("[data-close-dialog]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const id = btn.dataset.closeDialog;
+                if (id === "confirm-modal") resolveConfirm(false);
+                else closeDialog(id);
+            });
+        });
+        $("btn-confirm-cancel").addEventListener("click", () => resolveConfirm(false));
+        $("btn-confirm-ok").addEventListener("click", () => resolveConfirm(true));
+        $("btn-print-ticket").addEventListener("click", () => window.print());
+
+        // Password visibility toggles
+        document.addEventListener("click", (e) => {
+            const toggle = e.target.closest("[data-toggle-pwd]");
+            if (toggle) {
+                const input = $(toggle.dataset.togglePwd);
+                if (!input) return;
+                const showing = input.type === "text";
+                input.type = showing ? "password" : "text";
+                toggle.textContent = showing ? "Hiện" : "Ẩn";
+                toggle.setAttribute("aria-pressed", String(!showing));
+            }
+        });
+
+        // Hero & Movie Catalog actions
+        $("btn-hero-book").addEventListener("click", () => state.heroMovieId && openBookingForMovie(state.heroMovieId));
+        $("btn-hero-detail").addEventListener("click", () => state.heroMovieId && openMovieDetail(state.heroMovieId));
+        $("btn-detail-book").addEventListener("click", () => {
+            closeDialog("movie-detail-modal");
+            if (state.detailMovieId) openBookingForMovie(state.detailMovieId);
+        });
+        $("movie-search-form").addEventListener("submit", (e) => {
+            e.preventDefault();
+            loadPublicCatalog();
+        });
+        $("filter-movie-status").addEventListener("change", () => loadPublicCatalog());
+        $("btn-close-booking").addEventListener("click", () => {
+            navigateTo("view-movies");
+        });
+
+        // Browser Back / Forward support for dedicated booking page
+        window.addEventListener("popstate", () => {
+            const hash = window.location.hash || "";
+            const match = hash.match(/^#booking\/(\d+)$/);
+            if (match && (currentRole() === "GUEST" || currentRole() === "CUSTOMER")) {
+                openBookingForMovie(Number(match[1]), { skipHistory: true });
+            } else if (state.activeView === "view-booking") {
+                navigateTo("view-movies", { skipHistory: true });
+            }
+        });
+
+        // Online Booking 3-step interactions
+        $("btn-hold-seats").addEventListener("click", handleHoldSeats);
+        $("btn-release-seats").addEventListener("click", handleReleaseHeldSeats);
+        $("btn-booking-to-step2").addEventListener("click", () => advanceOnlineToStep(2));
+        $("btn-booking-back-to-step1").addEventListener("click", () => setBookingStep(1, { focus: true }));
+        $("btn-booking-to-step3").addEventListener("click", () => advanceOnlineToStep(3));
+        $("btn-booking-back-to-step2").addEventListener("click", () => setBookingStep(2, { focus: true }));
+        $("btn-rail-edit-combos").addEventListener("click", () => advanceOnlineToStep(2));
+        $("btn-clear-booking-combos").addEventListener("click", () => {
+            state.bookingCombos = {};
+            renderBookingCombos();
+            updateBookingSummary();
+        });
+        $("rail-booking-cta").addEventListener("click", () => {
+            if (state.bookingStep === 1) advanceOnlineToStep(2);
+            else if (state.bookingStep === 2) advanceOnlineToStep(3);
+            else $("online-checkout-form").requestSubmit();
+        });
+        $$("[data-booking-step]").forEach((btn) => {
+            btn.addEventListener("click", () => advanceOnlineToStep(Number(btn.dataset.bookingStep)));
+        });
+        $("online-checkout-form").addEventListener("submit", handleOnlineCheckout);
+
+        // Customer My Tickets sub-tabs
+        $$("[data-mytickets-tab]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const mode = btn.dataset.myticketsTab;
+                $$("[data-mytickets-tab]").forEach((b) => {
+                    const active = b.dataset.myticketsTab === mode;
+                    b.classList.toggle("is-active", active);
+                    b.setAttribute("aria-selected", String(active));
+                });
+                $("my-tickets-panel").hidden = mode !== "tickets";
+                $("my-invoices-panel").hidden = mode !== "invoices";
+            });
+        });
+
+        // POS Counter 3-step events
+        $("pos-showtime-select").addEventListener("change", (e) => {
+            state.posShowtimeId = Number(e.target.value);
+            state.posSelectedSeatIds.clear();
+            refreshPosSeatMap();
+        });
+        $("btn-pos-to-step2").addEventListener("click", () => setPosStep(2, { focus: true }));
+        $("btn-pos-skip-to-pay").addEventListener("click", () => setPosStep(3, { focus: true }));
+        $("btn-pos-back-to-step1").addEventListener("click", () => setPosStep(1, { focus: true }));
+        $("btn-pos-to-step3").addEventListener("click", () => setPosStep(3, { focus: true }));
+        $("btn-pos-back-to-step2").addEventListener("click", () => setPosStep(2, { focus: true }));
+        $("btn-pos-rail-edit-combos").addEventListener("click", () => setPosStep(2, { focus: true }));
+        $("btn-clear-pos-combos").addEventListener("click", () => {
+            state.posCombos = {};
+            renderComboCardsGrid($("pos-combo-grid"), state.posCombos, "pos");
+            updatePosTotals();
+        });
+        $("rail-pos-cta").addEventListener("click", () => {
+            if (state.posStep === 1) setPosStep(2, { focus: true });
+            else if (state.posStep === 2) setPosStep(3, { focus: true });
+            else $("pos-checkout-form").requestSubmit();
+        });
+        $$("[data-pos-step]").forEach((btn) => {
+            btn.addEventListener("click", () => setPosStep(Number(btn.dataset.posStep), { focus: true }));
+        });
+        $$('input[name="posPaymentMethod"]').forEach((radio) => {
+            radio.addEventListener("change", updatePosTotals);
+        });
+        $("pos-cash-received").addEventListener("input", updatePosTotals);
+        $$("[data-cash-preset]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const val = btn.dataset.cashPreset;
+                if (val === "EXACT") {
+                    const { grandTotal } = computeTotals(state.posSeatMap, state.posSelectedSeatIds, state.posCombos);
+                    $("pos-cash-received").value = String(Math.round(grandTotal));
+                } else {
+                    $("pos-cash-received").value = val;
+                }
+                updatePosTotals();
+            });
+        });
+        $("pos-checkout-form").addEventListener("submit", handlePosCheckout);
+
+        // Gate Check-in events
+        $("qr-checkin-form").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            if (!validateForm(form)) return;
+            const code = $("qr-code-input").value.trim();
+            form.reset();
+            form.classList.remove("was-submitted");
+            performCheckIn(code);
+        });
+        $("tickets-search-input").addEventListener("input", renderAllTicketsTable);
+        $("tickets-status-filter").addEventListener("change", renderAllTicketsTable);
+
+        // Dashboard events
+        $("btn-refresh-dashboard").addEventListener("click", loadDashboardReport);
+        $("ledger-search-input").addEventListener("input", renderInvoiceLedger);
+        $("ledger-channel-filter").addEventListener("change", renderInvoiceLedger);
+
+        // Schedule & Movie Admin events
+        $$("[data-sched-tab]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const tab = btn.dataset.schedTab;
+                $$("[data-sched-tab]").forEach((b) => {
+                    const active = b.dataset.schedTab === tab;
+                    b.classList.toggle("is-active", active);
+                    b.setAttribute("aria-selected", String(active));
+                });
+                $("sched-sub-showtimes").hidden = tab !== "showtimes";
+                $("sched-sub-movies").hidden = tab !== "movies";
+            });
+        });
+        $("timeline-date").addEventListener("change", renderScheduleTimeline);
+        ["sched-movie-id", "sched-date", "sched-time"].forEach((id) => {
+            $(id).addEventListener("change", updateScheduleEndPreview);
+        });
+        $("create-showtime-form").addEventListener("submit", handleCreateShowtime);
+        $("save-movie-form").addEventListener("submit", handleSaveMovie);
+        $("btn-reset-movie-form").addEventListener("click", resetMovieForm);
+
+        // Combos Admin events
+        $("save-combo-form").addEventListener("submit", handleSaveCombo);
+        $("btn-reset-combo-form").addEventListener("click", resetComboForm);
+
+        // Users Admin events
+        $("btn-open-create-user").addEventListener("click", () => openUserModal(null));
+        $("users-search-input").addEventListener("input", loadUsersAdmin);
+        $("users-role-filter").addEventListener("change", loadUsersAdmin);
+        $("user-modal-form").addEventListener("submit", handleUserModalSubmit);
+        $("reset-pwd-form").addEventListener("submit", handleResetPwdSubmit);
+
+        // Profile events
+        $("profile-update-form").addEventListener("submit", handleProfileUpdate);
+        $("change-password-form").addEventListener("submit", handleChangePassword);
+
+        // Delegated click handlers for dynamic lists & tables
+        document.addEventListener("click", (e) => {
+            const bookBtn = e.target.closest("[data-book-movie]");
+            if (bookBtn) { openBookingForMovie(bookBtn.dataset.bookMovie); return; }
+
+            const detBtn = e.target.closest("[data-detail-movie]");
+            if (detBtn) { openMovieDetail(detBtn.dataset.detailMovie); return; }
+
+            const datePill = e.target.closest("[data-booking-date]");
+            if (datePill) {
+                state.bookingDateFilter = datePill.dataset.bookingDate;
+                renderBookingShowtimes();
+                return;
+            }
+
+            const showBtn = e.target.closest("[data-select-showtime]");
+            if (showBtn) { selectBookingShowtime(showBtn.dataset.selectShowtime); return; }
+
+            const seatBtn = e.target.closest("[data-seat-id]");
+            if (seatBtn && !seatBtn.disabled) {
+                const sid = Number(seatBtn.dataset.seatId);
+                if (seatBtn.dataset.pos === "1") togglePosSeat(sid);
+                else toggleOnlineSeat(sid);
+                return;
+            }
+
+            const comboStep = e.target.closest("[data-combo-step]");
+            if (comboStep) {
+                const [scope, cidStr, deltaStr] = comboStep.dataset.comboStep.split(":");
+                const cid = Number(cidStr);
+                const delta = Number(deltaStr);
+                const combo = state.activeCombos.find((x) => x.comboId === cid);
+                if (!combo) return;
+                const map = scope === "pos" ? state.posCombos : state.bookingCombos;
+                const next = Math.max(0, Math.min(combo.stockQuantity, (map[cid] || 0) + delta));
+                if (next === 0) delete map[cid];
+                else map[cid] = next;
+                if (scope === "pos") {
+                    renderComboCardsGrid($("pos-combo-grid"), state.posCombos, "pos");
+                    updatePosTotals();
+                } else {
+                    renderBookingCombos();
+                    updateBookingSummary();
+                }
+                return;
+            }
+
+            const qrBtn = e.target.closest("[data-view-qr]");
+            if (qrBtn) {
+                const t = state.tickets.find((x) => x.ticketCode === qrBtn.dataset.viewQr);
+                if (t) openTicketsModal([t]);
+                return;
+            }
+
+            const quickCi = e.target.closest("[data-quick-checkin]");
+            if (quickCi) { performCheckIn(quickCi.dataset.quickCheckin); return; }
+
+            const cancelTkt = e.target.closest("[data-cancel-ticket]");
+            if (cancelTkt) { handleCancelTicket(cancelTkt.dataset.cancelTicket); return; }
+
+            const cancelSt = e.target.closest("[data-cancel-showtime]");
+            if (cancelSt) { handleCancelShowtime(cancelSt.dataset.cancelShowtime); return; }
+
+            const editMovie = e.target.closest("[data-edit-movie]");
+            if (editMovie) { fillMovieForm(editMovie.dataset.editMovie); return; }
+
+            const discMovie = e.target.closest("[data-discontinue-movie]");
+            if (discMovie) { handleDiscontinueMovie(discMovie.dataset.discontinueMovie); return; }
+
+            const editCombo = e.target.closest("[data-edit-combo]");
+            if (editCombo) { fillComboForm(editCombo.dataset.editCombo); return; }
+
+            const toggleCombo = e.target.closest("[data-toggle-combo]");
+            if (toggleCombo) { handleToggleCombo(toggleCombo.dataset.toggleCombo); return; }
+
+            const editUser = e.target.closest("[data-edit-user]");
+            if (editUser) {
+                const u = state.users.find((x) => x.userId === Number(editUser.dataset.editUser));
+                if (u) openUserModal(u);
+                return;
+            }
+
+            const resetPwd = e.target.closest("[data-reset-pwd]");
+            if (resetPwd) { openResetPwdModal(resetPwd.dataset.resetPwd); return; }
+
+            const toggleUser = e.target.closest("[data-toggle-user]");
+            if (toggleUser) { handleToggleUserStatus(toggleUser.dataset.toggleUser); return; }
+        });
+    }
+
+    /* ==================== INITIALIZATION ==================== */
+    async function init() {
+        bindEvents();
+        if (state.token) {
+            const { ok, data } = await apiFetch("/api/auth/me");
+            if (ok && data.success && data.user) {
+                state.user = data.user;
+            } else {
+                state.token = "";
+                localStorage.removeItem(TOKEN_KEY);
+            }
+        }
+        syncAuthUI();
+        const role = currentRole();
+        const bookingHash = (window.location.hash || "").match(/^#booking\/(\d+)$/);
+        if (bookingHash && (role === "GUEST" || role === "CUSTOMER")) {
+            await loadPublicCatalog();
+            await openBookingForMovie(Number(bookingHash[1]), { skipHistory: true });
+        } else {
+            navigateTo(DEFAULT_VIEW_BY_ROLE[role] || "view-movies", { skipHistory: true, instant: true });
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", init);
 })();

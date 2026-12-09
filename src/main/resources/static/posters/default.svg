@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B2E"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E11D48"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="600" fill="url(#bg)"/>
+  <circle cx="200" cy="255" r="105" fill="none" stroke="url(#accent)" stroke-width="5"/>
+  <circle cx="200" cy="255" r="78" fill="none" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="10 10" opacity="0.5"/>
+  <polygon points="180,215 180,295 245,255" fill="url(#accent)"/>
+  <text x="200" y="458" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="800" font-size="32" fill="#FFFFFF" letter-spacing="6">CINEHUB</text>
+  <text x="200" y="492" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="500" font-size="13" fill="#F59E0B" letter-spacing="3">CINEMA EXPERIENCE</text>
+</svg>

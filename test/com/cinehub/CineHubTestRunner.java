@@ -8,6 +8,7 @@ import com.cinehub.services.BookingService;
 import com.cinehub.services.ComboService;
 import com.cinehub.services.ReportService;
 import com.cinehub.services.ShowtimeService;
+import com.cinehub.services.UserService;
 import com.cinehub.utils.DatabaseConnection;
 import com.cinehub.utils.PasswordUtils;
 import java.net.URI;
@@ -291,6 +292,12 @@ public class CineHubTestRunner {
         System.out.println("\n[PHẦN 7] KIỂM THỬ HỒI QUY CÁC LỖI NGHIỆP VỤ ĐÃ SỬA (BR03, BR04, CSD05, bảo mật):");
         runRegressionTests(new BookingService(), new ShowtimeService());
 
+        // -------------------------------------------------------------------------
+        // PHẦN 8: KIỂM THỬ CHỨC NĂNG TÀI KHOẢN, PHÂN QUYỀN MỞ RỘNG & VẬN HÀNH RẠP
+        // -------------------------------------------------------------------------
+        System.out.println("\n[PHẦN 8] KIỂM THỬ ĐĂNG KÝ, HỒ SƠ, QUẢN TRỊ TÀI KHOẢN, HỦY GIỮ GHẾ & LỊCH CHIẾU:");
+        runExtendedFeatureTests(new AuthService(), new UserService(), new BookingService(), new ShowtimeService());
+
         // Khôi phục lại dữ liệu mẫu sạch sẽ sau khi chạy kiểm thử
         DatabaseConnection.resetDatabase();
 
@@ -451,6 +458,115 @@ public class CineHubTestRunner {
         assertCase("TC_REG_SEC_01", "Băm SHA-256 cũ -> PBKDF2 có salt sau đăng nhập; vẫn đăng nhập được, sai mật khẩu bị chặn",
                 legacy && firstLogin && newHash.startsWith("pbkdf2$") && secondLogin && wrongRejected,
                 newHash.substring(0, Math.min(14, newHash.length())) + "...");
+    }
+
+    private static void runExtendedFeatureTests(AuthService authService, UserService userService,
+                                                BookingService bookingService,
+                                                ShowtimeService showtimeService) throws Exception {
+        DatabaseConnection.resetDatabase();
+
+        // 1. Tự đăng ký tài khoản khách hàng mới + chặn trùng username/email
+        AuthService.AuthResult regOk = authService.registerCustomer(
+                "minhanh01", "secret123", "Nguyễn Minh Anh", "minhanh@cinehub.vn", "0911223344");
+        AuthService.AuthResult regDup = authService.registerCustomer(
+                "minhanh01", "secret123", "Trùng Tên", "other@cinehub.vn", "0911223355");
+        assertCase("TC_EXT_AUTH_01", "Đăng ký khách hàng mới thành công (PBKDF2) & chặn trùng username",
+                regOk.isSuccess() && "REGISTERED".equals(regOk.getStatusCode())
+                        && "CUSTOMER".equals(regOk.getUser().getRole())
+                        && regOk.getUser().getPasswordHash().startsWith("pbkdf2$")
+                        && !regDup.isSuccess() && "USERNAME_EXISTS".equals(regDup.getStatusCode()),
+                regOk.getStatusCode() + " / " + regDup.getStatusCode());
+
+        // 2. Cập nhật hồ sơ cá nhân & đổi mật khẩu thu hồi phiên khác
+        int newUid = regOk.getUser().getUserId();
+        String secondSession = authService.authenticate("minhanh01", "secret123").getSessionToken();
+        AuthService.AuthResult profOk = authService.updateProfile(
+                newUid, "Nguyễn Minh Anh (VIP)", "minhanh.vip@cinehub.vn", "0988776655");
+        AuthService.AuthResult pwdOk = authService.changePassword(
+                newUid, "secret123", "newpass456", regOk.getSessionToken());
+        boolean oldPwdFail = !authService.authenticate("minhanh01", "secret123").isSuccess();
+        boolean newPwdPass = authService.authenticate("minhanh01", "newpass456").isSuccess();
+        boolean otherSessRevoked = com.cinehub.utils.SessionManager.getUserByToken(secondSession) == null;
+        boolean currentSessAlive = com.cinehub.utils.SessionManager.getUserByToken(regOk.getSessionToken()) != null;
+        assertCase("TC_EXT_AUTH_02", "Cập nhật hồ sơ & đổi mật khẩu (PBKDF2) -> thu hồi phiên khác, giữ phiên hiện tại",
+                profOk.isSuccess() && pwdOk.isSuccess() && oldPwdFail && newPwdPass
+                        && otherSessRevoked && currentSessAlive,
+                "prof=" + profOk.getStatusCode() + ", pwd=" + pwdOk.getStatusCode());
+
+        // 3. Giải phóng ghế đang giữ tạm thời (releaseHeldSeats)
+        List<Integer> seats = freeSeats(bookingService, 8, 2);
+        bookingService.holdSeats(8, seats, 4);
+        BookingService.BookingResult relRes = bookingService.releaseHeldSeats(8, seats, 4);
+        boolean releasedToAvail = bookingService.getSeatMapForShowtime(8).stream()
+                .filter(s -> seats.contains(s.getShowtimeSeatId()))
+                .allMatch(s -> "AVAILABLE".equals(s.getStatus()));
+        assertCase("TC_EXT_HOLD_01", "Chủ động hủy giữ ghế -> trả ghế về trạng thái AVAILABLE",
+                relRes.isSuccess() && "RELEASED".equals(relRes.getCode()) && releasedToAvail,
+                relRes.getCode());
+
+        // 4. Hủy suất chiếu: chặn suất đã có vé (#1), cho phép hủy suất chưa có vé (#8)
+        ShowtimeService.ScheduleResult cancelBlocked = showtimeService.cancelShowtime(1);
+        ShowtimeService.ScheduleResult cancelOk = showtimeService.cancelShowtime(8);
+        assertCase("TC_EXT_SHOW_01", "Hủy suất chiếu: chặn suất đã bán vé (#1), cho hủy suất trống (#8)",
+                !cancelBlocked.isSuccess() && "HAS_ACTIVE_TICKETS".equals(cancelBlocked.getCode())
+                        && cancelOk.isSuccess() && "CANCELLED".equals(cancelOk.getCode()),
+                cancelBlocked.getCode() + " / " + cancelOk.getCode());
+
+        // 5. Quản lý tài khoản (UserService): không cho tự khóa & khóa tài khoản thu hồi phiên
+        UserService.UserActionResult selfLock = userService.toggleUserStatus(1, 1);
+        UserService.UserActionResult createdStaff = userService.createUser(
+                "cashier02", "pos12345", "Trần Thu Ngân", "cashier02@cinehub.vn", "0912000111", "STAFF");
+        assertCase("TC_EXT_USER_01", "Quản lý tạo nhân viên STAFF & chặn tự khóa tài khoản của chính mình",
+                !selfLock.isSuccess() && "SELF_LOCK_FORBIDDEN".equals(selfLock.getCode())
+                        && createdStaff.isSuccess() && "STAFF".equals(createdStaff.getUser().getRole()),
+                selfLock.getCode() + " / " + createdStaff.getCode());
+
+        // 6. Kiểm thử HTTP cho /api/users, /api/auth/register, /api/booking/invoices, /posters/*.svg
+        CineHubApplication.startServer(RBAC_TEST_PORT);
+        try {
+            String mgrToken = login("admin", "admin123");
+            String staffToken = login("staff", "staff123");
+            String custToken = login("customer", "khach123");
+            String cashierToken = login("cashier02", "pos12345");
+
+            HttpResponse<String> uStaff = call("GET", "/api/users", staffToken, null);
+            HttpResponse<String> uCust = call("GET", "/api/users", custToken, null);
+            HttpResponse<String> uMgr = call("GET", "/api/users", mgrToken, null);
+            boolean noHashLeak = uMgr.statusCode() == 200 && !uMgr.body().contains("passwordHash")
+                    && !uMgr.body().contains("pbkdf2$");
+            assertCase("TC_EXT_RBAC_01", "Quản trị tài khoản /api/users: STAFF/CUSTOMER -> 403, MANAGER -> 200 (không lộ hash)",
+                    uStaff.statusCode() == 403 && uCust.statusCode() == 403 && noHashLeak,
+                    "STAFF=" + uStaff.statusCode() + ", CUST=" + uCust.statusCode() + ", MGR=" + uMgr.statusCode());
+
+            // Khóa tài khoản cashier02 đang đăng nhập -> token bị thu hồi ngay lập tức (401)
+            int cashierId = createdStaff.getUser().getUserId();
+            HttpResponse<String> lockResp = call("POST", "/api/users", mgrToken,
+                    "{\"action\":\"toggleStatus\",\"userId\":\"" + cashierId + "\"}");
+            HttpResponse<String> cashierAfterLock = call("GET", "/api/auth/me", cashierToken, null);
+            assertCase("TC_EXT_RBAC_02", "Quản lý khóa nhân viên đang hoạt động -> thu hồi phiên ngay (HTTP 401)",
+                    lockResp.statusCode() == 200 && lockResp.body().contains("STATUS_UPDATED")
+                            && cashierAfterLock.statusCode() == 401,
+                    "LOCK=" + lockResp.statusCode() + ", AFTER=" + cashierAfterLock.statusCode());
+
+            // Hóa đơn /api/booking/invoices: khách hàng chỉ thấy hóa đơn của mình
+            HttpResponse<String> custInv = call("GET", "/api/booking/invoices", custToken, null);
+            boolean ownInvOnly = custInv.statusCode() == 200
+                    && custInv.body().contains("INV-202605-001")
+                    && !custInv.body().contains("INV-202605-002")
+                    && !custInv.body().contains("INV-202605-003");
+            assertCase("TC_EXT_RBAC_03", "Khách hàng xem /api/booking/invoices -> chỉ thấy hóa đơn của chính mình",
+                    ownInvOnly, "HTTP " + custInv.statusCode());
+
+            // Phục vụ áp phích SVG & chặn path traversal
+            HttpResponse<String> posterOk = call("GET", "/posters/diadao.svg", null, null);
+            HttpResponse<String> posterBad = call("GET", "/posters/../../config/schema.sql", null, null);
+            assertCase("TC_EXT_STATIC_01", "Phục vụ /posters/diadao.svg (200 image/svg+xml) & chặn path traversal (404)",
+                    posterOk.statusCode() == 200 && posterOk.body().contains("<svg")
+                            && posterBad.statusCode() == 404,
+                    "SVG=" + posterOk.statusCode() + ", TRAVERSAL=" + posterBad.statusCode());
+        } finally {
+            CineHubApplication.stopServer();
+        }
     }
 
     private static void runRbacTests(BookingService bookingService) throws Exception {

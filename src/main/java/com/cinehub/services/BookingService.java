@@ -892,6 +892,110 @@ public class BookingService {
         return tickets;
     }
 
+    /**
+     * Chủ động giải phóng các ghế đang được chính người dùng giữ tạm thời (HELD -> AVAILABLE).
+     *
+     * @param showtimeId       Mã suất chiếu
+     * @param requestedSeatIds Danh sách ghế cần nhả (nếu rỗng thì nhả toàn bộ ghế user đang giữ ở suất đó)
+     * @param userId           Mã người dùng đang giữ ghế
+     * @return Đối tượng {@link BookingResult}
+     */
+    public BookingResult releaseHeldSeats(int showtimeId, List<Integer> requestedSeatIds, int userId) {
+        synchronized (SEAT_LOCK_MONITOR) {
+            if (showtimeId <= 0 || userId <= 0) {
+                return new BookingResult(false, "INVALID_INPUT",
+                        "Thông tin suất chiếu hoặc người dùng không hợp lệ.", null, null, null);
+            }
+            List<Integer> seatIds = distinct(requestedSeatIds);
+            try (Connection conn = DatabaseConnection.getConnection()) {
+                int released = 0;
+                if (seatIds.isEmpty()) {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "UPDATE showtime_seats SET status = 'AVAILABLE', held_by_user_id = NULL, "
+                            + "locked_until = NULL WHERE showtime_id = ? AND status = 'HELD' "
+                            + "AND held_by_user_id = ?")) {
+                        ps.setInt(1, showtimeId);
+                        ps.setInt(2, userId);
+                        released = ps.executeUpdate();
+                    }
+                } else {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "UPDATE showtime_seats SET status = 'AVAILABLE', held_by_user_id = NULL, "
+                            + "locked_until = NULL WHERE showtime_id = ? AND showtime_seat_id = ? "
+                            + "AND status = 'HELD' AND held_by_user_id = ?")) {
+                        for (int ssId : seatIds) {
+                            ps.setInt(1, showtimeId);
+                            ps.setInt(2, ssId);
+                            ps.setInt(3, userId);
+                            released += ps.executeUpdate();
+                        }
+                    }
+                }
+                return new BookingResult(true, "RELEASED",
+                        released > 0 ? "Đã hủy giữ " + released + " ghế và trả về sơ đồ trống."
+                                : "Không có ghế nào đang giữ cần giải phóng.",
+                        null, null, null);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("Lỗi giải phóng ghế giữ tạm: " + ex.getMessage(), ex);
+            }
+        }
+    }
+
+    /**
+     * Lấy danh sách hóa đơn của một khách hàng (hoặc toàn bộ nếu ownerUserId là null).
+     *
+     * @param ownerUserId Mã khách hàng hoặc null để lấy tất cả
+     * @return Danh sách {@link Invoice}
+     */
+    public List<Invoice> getInvoices(Integer ownerUserId) {
+        List<Invoice> invoices = new ArrayList<>();
+        String sql = "SELECT i.invoice_id, i.invoice_code, i.user_id, i.customer_name, i.customer_phone, "
+                + "i.showtime_id, m.title AS movie_title, a.name AS auditorium_name, st.start_time, "
+                + "i.booking_channel, i.payment_method, i.seat_total, i.combo_total, "
+                + "i.discount_amount, i.total_amount, i.combo_summary, i.payment_status, i.created_at "
+                + "FROM invoices i "
+                + "JOIN showtimes st ON i.showtime_id = st.showtime_id "
+                + "JOIN movies m ON st.movie_id = m.movie_id "
+                + "JOIN auditoriums a ON st.auditorium_id = a.auditorium_id "
+                + (ownerUserId != null ? "WHERE i.user_id = ? " : "")
+                + "ORDER BY i.invoice_id DESC";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (ownerUserId != null) {
+                ps.setInt(1, ownerUserId);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Invoice inv = new Invoice();
+                    inv.setInvoiceId(rs.getInt("invoice_id"));
+                    inv.setInvoiceCode(rs.getString("invoice_code"));
+                    inv.setUserId(rs.getObject("user_id") != null ? rs.getInt("user_id") : null);
+                    inv.setCustomerName(rs.getString("customer_name"));
+                    inv.setCustomerPhone(rs.getString("customer_phone"));
+                    inv.setShowtimeId(rs.getInt("showtime_id"));
+                    inv.setMovieTitle(rs.getString("movie_title"));
+                    inv.setAuditoriumName(rs.getString("auditorium_name"));
+                    String stTime = rs.getString("start_time");
+                    inv.setStartTime(stTime != null && stTime.length() >= 19 ? stTime.substring(0, 19) : stTime);
+                    inv.setBookingChannel(rs.getString("booking_channel"));
+                    inv.setPaymentMethod(rs.getString("payment_method"));
+                    inv.setSeatTotal(rs.getDouble("seat_total"));
+                    inv.setComboTotal(rs.getDouble("combo_total"));
+                    inv.setDiscountAmount(rs.getDouble("discount_amount"));
+                    inv.setTotalAmount(rs.getDouble("total_amount"));
+                    inv.setComboSummary(rs.getString("combo_summary"));
+                    inv.setPaymentStatus(rs.getString("payment_status"));
+                    String cAt = rs.getString("created_at");
+                    inv.setCreatedAt(cAt != null && cAt.length() >= 19 ? cAt.substring(0, 19) : cAt);
+                    invoices.add(inv);
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Lỗi truy vấn danh sách hóa đơn: " + ex.getMessage(), ex);
+        }
+        return invoices;
+    }
+
     /** Đổi "yyyy-MM-dd HH:mm:ss" sang kiểu hiển thị Việt Nam "dd/MM HH:mm". */
     /** Loại ghế trùng trong danh sách gửi lên, giữ nguyên thứ tự. */
     private static List<Integer> distinct(List<Integer> ids) {

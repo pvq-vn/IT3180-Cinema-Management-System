@@ -6,6 +6,7 @@ import com.cinehub.controllers.ComboController;
 import com.cinehub.controllers.MovieController;
 import com.cinehub.controllers.ReportController;
 import com.cinehub.controllers.ShowtimeController;
+import com.cinehub.controllers.UserController;
 import com.cinehub.utils.AppConfig;
 import com.cinehub.utils.DatabaseConnection;
 import com.sun.net.httpserver.HttpExchange;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
@@ -39,6 +41,7 @@ public class CineHubApplication {
     public static final int DEFAULT_PORT = 8080;
 
     private static HttpServer server;
+    private static ExecutorService serverExecutor;
 
     /**
      * Phương thức main khởi động Cơ sở dữ liệu và Máy chủ Web MVC.
@@ -96,6 +99,7 @@ public class CineHubApplication {
 
         MovieController movieController = new MovieController();
         server.createContext("/api/auth", new AuthController());
+        server.createContext("/api/users", new UserController());
         server.createContext("/api/movies", movieController);
         server.createContext("/api/auditoriums", movieController);
         server.createContext("/api/showtimes", new ShowtimeController());
@@ -104,17 +108,22 @@ public class CineHubApplication {
         server.createContext("/api/reports", new ReportController());
         server.createContext("/", new StaticViewHandler());
 
-        server.setExecutor(Executors.newFixedThreadPool(8));
+        serverExecutor = Executors.newFixedThreadPool(8);
+        server.setExecutor(serverExecutor);
         server.start();
     }
 
     /**
-     * Dừng máy chủ HTTP nhúng.
+     * Dừng máy chủ HTTP nhúng và giải phóng nhóm luồng phục vụ.
      */
     public static synchronized void stopServer() {
         if (server != null) {
             server.stop(0);
             server = null;
+        }
+        if (serverExecutor != null) {
+            serverExecutor.shutdownNow();
+            serverExecutor = null;
         }
     }
 
@@ -132,18 +141,30 @@ public class CineHubApplication {
                 serveResource(exchange, "static/css/style.css", "text/css; charset=UTF-8");
             } else if ("/js/app.js".equals(uriPath)) {
                 serveResource(exchange, "static/js/app.js", "application/javascript; charset=UTF-8");
+            } else if ("/favicon.svg".equals(uriPath)) {
+                serveResource(exchange, "static/favicon.svg", "image/svg+xml; charset=UTF-8");
+            } else if (uriPath != null && uriPath.matches("^/posters/[a-zA-Z0-9_-]+\\.svg$")) {
+                serveResource(exchange, "static" + uriPath, "image/svg+xml; charset=UTF-8");
             } else {
-                byte[] notFound = "404 Not Found - CineHub CMS".getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(404, notFound.length);
-                try (OutputStream os = exchange.getResponseBody()) {
-                    os.write(notFound);
-                }
+                sendNotFound(exchange);
+            }
+        }
+
+        private void sendNotFound(HttpExchange exchange) throws IOException {
+            byte[] notFound = "404 Not Found - CineHub CMS".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(404, notFound.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(notFound);
             }
         }
 
         private void serveResource(HttpExchange exchange, String resourceRelPath,
                                    String contentType) throws IOException {
             byte[] content = loadResourceBytes(resourceRelPath);
+            if (content == null) {
+                sendNotFound(exchange);
+                return;
+            }
             exchange.getResponseHeaders().set("Content-Type", contentType);
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
             exchange.sendResponseHeaders(200, content.length);
@@ -167,7 +188,7 @@ public class CineHubApplication {
                     return is.readAllBytes();
                 }
             }
-            return ("Missing resource: " + resourceRelPath).getBytes(StandardCharsets.UTF_8);
+            return null;
         }
     }
 }

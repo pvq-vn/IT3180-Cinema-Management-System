@@ -3,432 +3,1071 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#E6E1D6">
-    <title>CineHub — Đặt vé &amp; quản lý rạp</title>
+    <meta name="theme-color" content="#0A0D14">
+    <title>CineHub Cinema — Đặt vé trực tuyến &amp; Quản lý rạp</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
     <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-    <a class="skip-link" href="#main">Bỏ qua thanh điều hướng</a>
+    <a class="skip-link" href="#main-content">Chuyển tới nội dung chính</a>
 
-    <header class="topbar">
-        <a class="brand" href="/" aria-label="CineHub, về trang đầu">
-            <span class="brand-mark" aria-hidden="true">CH</span>
-            <span class="brand-name">CINEHUB</span>
-        </a>
+    <!-- ======================== HEADER & ROLE-AWARE NAVIGATION ======================== -->
+    <header class="site-header">
+        <div class="header-inner">
+            <a class="brand" href="#home" id="brand-home-link" aria-label="CineHub Cinema, về trang chính">
+                <span class="brand-mark" aria-hidden="true">CH</span>
+                <span class="brand-text">
+                    <span class="brand-name">CINEHUB</span>
+                    <span class="brand-tagline">CINEMA EXPERIENCE</span>
+                </span>
+            </a>
 
-        <!-- data-roles: vai trò được thấy tab (chỉ để ẩn giao diện; quyền thật do máy chủ kiểm tra) -->
-        <nav class="tabs" aria-label="Phân hệ">
-            <div role="tablist" class="tablist">
-                <button type="button" role="tab" class="tab" id="tabbtn-booking" data-tab="tab-booking" aria-controls="tab-booking" aria-selected="true">
-                    Đặt vé <span class="code">CSD01</span>
-                </button>
-                <button type="button" role="tab" class="tab" id="tabbtn-pos" data-tab="tab-pos" aria-controls="tab-pos" aria-selected="false" data-roles="STAFF,MANAGER" hidden>
-                    Bán tại quầy <span class="code">CSD02</span>
-                </button>
-                <button type="button" role="tab" class="tab" id="tabbtn-schedule" data-tab="tab-schedule" aria-controls="tab-schedule" aria-selected="false" data-roles="MANAGER" hidden>
-                    Phim &amp; lịch chiếu <span class="code">CSD03</span>
-                </button>
-                <button type="button" role="tab" class="tab" id="tabbtn-combo" data-tab="tab-combo" aria-controls="tab-combo" aria-selected="false" data-roles="STAFF,MANAGER" hidden>
-                    Combo F&amp;B <span class="code">CSD04</span>
-                </button>
-                <button type="button" role="tab" class="tab" id="tabbtn-checkin" data-tab="tab-checkin" aria-controls="tab-checkin" aria-selected="false" data-roles="STAFF,MANAGER" hidden>
-                    Soát vé &amp; doanh thu <span class="code">CSD05</span>
-                </button>
-            </div>
-        </nav>
+            <button type="button" class="nav-toggle" id="btn-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Mở trình đơn điều hướng">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
 
-        <div class="account">
-            <div class="role-switch" role="group" aria-label="Đăng nhập nhanh bằng tài khoản thử">
-                <button type="button" class="chip" data-quick-login="customer:khach123" title="Khách hàng Vũ Việt Tiến">Khách hàng</button>
-                <button type="button" class="chip" data-quick-login="staff:staff123" title="Nhân viên Lê Anh Tuấn">Nhân viên</button>
-                <button type="button" class="chip" data-quick-login="admin:admin123" title="Quản lý Phạm Văn Quyết">Quản lý</button>
+            <nav class="primary-nav" id="primary-nav" aria-label="Điều hướng chính">
+                <button type="button" class="nav-link is-active" data-view="view-movies" data-roles="GUEST,CUSTOMER" aria-current="page">
+                    Phim &amp; Đặt vé
+                </button>
+                <button type="button" class="nav-link" data-view="view-my-tickets" data-roles="CUSTOMER" hidden>
+                    Vé của tôi
+                </button>
+                <button type="button" class="nav-link" data-view="view-dashboard" data-roles="MANAGER" hidden>
+                    Tổng quan
+                </button>
+                <button type="button" class="nav-link" data-view="view-pos" data-roles="STAFF,MANAGER" hidden>
+                    Quầy POS
+                </button>
+                <button type="button" class="nav-link" data-view="view-checkin" data-roles="STAFF,MANAGER" hidden>
+                    Soát vé QR
+                </button>
+                <button type="button" class="nav-link" data-view="view-schedule" data-roles="MANAGER" hidden>
+                    Phim &amp; Lịch chiếu
+                </button>
+                <button type="button" class="nav-link" data-view="view-combos" data-roles="STAFF,MANAGER" hidden>
+                    Quản lý F&amp;B
+                </button>
+                <button type="button" class="nav-link" data-view="view-users" data-roles="MANAGER" hidden>
+                    Tài khoản
+                </button>
+            </nav>
+
+            <div class="header-actions">
+                <div class="guest-actions" id="guest-actions">
+                    <button type="button" class="btn btn-ghost" id="btn-open-login">Đăng nhập</button>
+                    <button type="button" class="btn btn-primary" id="btn-open-register">Đăng ký</button>
+                </div>
+
+                <div class="user-menu" id="user-menu" hidden>
+                    <button type="button" class="user-chip" id="btn-open-profile" title="Mở hồ sơ cá nhân">
+                        <span class="user-avatar" id="header-user-avatar" aria-hidden="true">CH</span>
+                        <span class="user-meta">
+                            <span class="user-name" id="header-user-name">Tài khoản</span>
+                            <span class="user-role" id="header-user-role">Khách hàng</span>
+                        </span>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>
+                </div>
             </div>
-            <div class="user" id="current-user-badge">
-                <span class="role-pill" id="current-role-pill">KHÁCH</span>
-                <span class="user-name" id="current-user-name">Chưa đăng nhập</span>
-            </div>
-            <button type="button" class="btn btn-quiet" id="btn-open-login">Đăng nhập</button>
-            <button type="button" class="btn btn-quiet" id="btn-logout" hidden>Đăng xuất</button>
         </div>
     </header>
 
-    <div id="global-banner" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="toast-container" class="toast-stack" role="status" aria-live="polite" aria-atomic="true"></div>
 
-    <main id="main" class="workspace">
+    <!-- ======================== MAIN WORKSPACE ======================== -->
+    <main id="main-content" class="app-main">
 
-        <!-- ============================== CSD01: ĐẶT VÉ ============================== -->
-        <section id="tab-booking" class="tab-panel is-active" role="tabpanel" aria-labelledby="heading-booking">
-            <div class="page-head">
-                <h1 id="heading-booking">Đặt vé xem phim <span class="code">CSD01 · BR02 · BR03 · BR05 · R01</span></h1>
-                <p class="lede">Chọn một suất trên bảng giờ chiếu, chọn ghế, giữ chỗ 5 phút rồi thanh toán để nhận vé QR.</p>
-            </div>
+        <!-- ==================== VIEW 1: PHIM & ĐẶT VÉ (GUEST & CUSTOMER) ==================== -->
+        <section id="view-movies" class="app-view is-active" aria-labelledby="movies-section-title">
+            <!-- Hero Spotlight -->
+            <section class="hero-banner" id="hero-banner" aria-label="Phim nổi bật đang chiếu">
+                <div class="hero-backdrop" aria-hidden="true"></div>
+                <div class="hero-grid">
+                    <div class="hero-copy">
+                        <div class="hero-eyebrow">
+                            <span class="badge badge-live">ĐANG CHIẾU TẠI RẠP</span>
+                            <span class="hero-meta-pill" id="hero-age-rating">T16</span>
+                            <span class="hero-meta-text" id="hero-duration">128 phút</span>
+                        </div>
+                        <h1 class="hero-title" id="hero-movie-title">Địa Đạo: Mặt Trời Trong Bóng Tối</h1>
+                        <p class="hero-genre" id="hero-movie-genre">Lịch sử / Hành động · Đạo diễn Bùi Thạc Chuyên</p>
+                        <p class="hero-desc" id="hero-movie-desc">Trải nghiệm điện ảnh sống động chuẩn IMAX Laser và âm thanh Dolby Atmos tại cụm rạp CineHub.</p>
+                        <div class="hero-actions">
+                            <button type="button" class="btn btn-primary btn-lg" id="btn-hero-book">
+                                Đặt vé ngay
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-lg" id="btn-hero-detail">
+                                Xem chi tiết phim
+                            </button>
+                        </div>
+                    </div>
+                    <div class="hero-poster-frame">
+                        <img id="hero-poster-img" src="/posters/diadao.svg" alt="Áp phích phim nổi bật" width="320" height="480">
+                    </div>
+                </div>
+            </section>
 
-            <div class="booking" id="booking-layout" data-step="1">
-                <section class="area-board" aria-labelledby="board-title">
-                    <search class="board-filter">
-                        <form id="movie-search-form" class="filter-form" novalidate>
-                            <label class="field field-grow">
-                                <span class="field-label">Tìm phim hoặc đạo diễn</span>
-                                <span class="input-icon">
-                                    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg>
-                                    <input type="search" id="search-movie-kw" name="keyword" placeholder="Địa Đạo, Lý Hải…" autocomplete="off">
-                                </span>
-                            </label>
-                            <label class="field">
-                                <span class="field-label">Trạng thái phim</span>
-                                <select id="filter-movie-status" name="status">
-                                    <option value="ALL">Tất cả</option>
-                                    <option value="SHOWING" selected>Đang chiếu</option>
-                                    <option value="COMING_SOON">Sắp chiếu</option>
-                                </select>
-                            </label>
-                            <button type="submit" class="btn btn-dark">Lọc</button>
+            <!-- Catalog Filter & Movie Grid -->
+            <section class="section-block" aria-labelledby="movies-section-title">
+                <div class="section-header">
+                    <div>
+                        <h2 id="movies-section-title" class="section-title">Danh mục phim</h2>
+                        <p class="section-subtitle">Chọn bộ phim yêu thích để xem lịch chiếu và đặt ghế trực tuyến.</p>
+                    </div>
+                    <search class="catalog-search">
+                        <form id="movie-search-form" class="search-bar" novalidate>
+                            <label class="sr-only" for="search-movie-kw">Tìm phim theo tên, thể loại hoặc đạo diễn</label>
+                            <div class="input-with-icon">
+                                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg>
+                                <input type="search" id="search-movie-kw" name="keyword" placeholder="Tìm phim, thể loại, đạo diễn..." autocomplete="off">
+                            </div>
+                            <label class="sr-only" for="filter-movie-status">Trạng thái phim</label>
+                            <select id="filter-movie-status" name="status">
+                                <option value="SHOWING" selected>Đang chiếu</option>
+                                <option value="COMING_SOON">Sắp chiếu</option>
+                                <option value="ALL">Tất cả phim</option>
+                            </select>
+                            <button type="submit" class="btn btn-secondary">Tìm</button>
                         </form>
                     </search>
+                </div>
 
-                    <div class="board">
-                        <div class="board-head">
-                            <h2 id="board-title">Suất chiếu</h2>
-                            <span class="board-clock" aria-label="Giờ hiện tại"><span class="flap" id="board-clock">--:--</span></span>
-                        </div>
-                        <div class="board-cols" aria-hidden="true">
-                            <span>Giờ</span><span>Phim · phòng</span><span class="num">Ghế</span><span>Trạng thái</span>
-                        </div>
-                        <ol id="showtime-board" class="board-rows" aria-label="Danh sách suất chiếu"></ol>
+                <div id="movies-grid" class="movies-grid" aria-live="polite"></div>
+            </section>
+        </section>
+
+        <!-- ==================== VIEW 1B: TRANG ĐẶT VÉ TRỰC TUYẾN RIÊNG (GUEST & CUSTOMER) ==================== -->
+        <section id="view-booking" class="app-view" aria-labelledby="booking-heading" hidden>
+            <div class="booking-top-bar">
+                <div class="booking-movie-brief">
+                    <button type="button" class="btn btn-ghost btn-sm btn-back-inline" id="btn-close-booking">
+                        ← Quay lại phim
+                    </button>
+                    <img id="booking-poster-thumb" class="mini-poster" src="/posters/default.svg" alt="">
+                    <div>
+                        <p class="eyebrow-sm">ĐẶT VÉ TRỰC TUYẾN</p>
+                        <h1 id="booking-heading" class="booking-movie-title" tabindex="-1">Chọn suất chiếu</h1>
+                        <p id="booking-movie-meta" class="muted-text"></p>
                     </div>
-
-                    <div id="coming-soon-strip" class="coming-soon" hidden></div>
-                </section>
-
-                <section class="area-seats panel" aria-labelledby="selected-movie-heading">
-                    <div class="show-head">
-                        <div>
-                            <h2 id="selected-movie-heading">Chọn một suất chiếu</h2>
-                            <p id="selected-showtime-meta" class="meta">Bấm vào một dòng trên bảng giờ chiếu để mở sơ đồ ghế.</p>
-                        </div>
-                        <div id="hold-timer-badge" class="hold-timer" hidden>
-                            <span class="hold-label">Giữ chỗ còn</span>
-                            <span class="flap flap-sm" id="hold-countdown-text">05:00</span>
-                        </div>
+                </div>
+                <div class="booking-top-right">
+                    <div id="hold-timer-pill" class="hold-timer-pill" hidden>
+                        <span class="pulse-dot" aria-hidden="true"></span>
+                        <span>Đang giữ ghế · còn <strong id="hold-countdown-text" class="mono">05:00</strong></span>
                     </div>
+                </div>
+            </div>
 
-                    <div class="screen" aria-hidden="true"><span>Màn hình</span></div>
-                    <div id="seat-grid-container" class="seat-map" role="group" aria-label="Sơ đồ ghế"></div>
+            <!-- 3-Step Booking Progress Tracker -->
+            <nav class="step-nav" aria-label="Tiến trình đặt vé trực tuyến">
+                <ol class="step-tracker" id="booking-stepper">
+                    <li class="step-item is-active" data-step-item="1">
+                        <button type="button" class="step-btn" data-booking-step="1" aria-current="step">
+                            <span class="step-num">1</span>
+                            <span class="step-copy">
+                                <span class="step-title">Suất chiếu &amp; Ghế ngồi</span>
+                                <span class="step-desc">Chọn giờ chiếu và vị trí ghế</span>
+                            </span>
+                        </button>
+                    </li>
+                    <li class="step-item" data-step-item="2">
+                        <button type="button" class="step-btn" data-booking-step="2">
+                            <span class="step-num">2</span>
+                            <span class="step-copy">
+                                <span class="step-title">Bắp nước (F&amp;B)</span>
+                                <span class="step-desc">Chọn combo bắp rang &amp; đồ uống</span>
+                            </span>
+                        </button>
+                    </li>
+                    <li class="step-item" data-step-item="3">
+                        <button type="button" class="step-btn" data-booking-step="3">
+                            <span class="step-num">3</span>
+                            <span class="step-copy">
+                                <span class="step-title">Thanh toán</span>
+                                <span class="step-desc">Xác nhận thông tin &amp; xuất vé QR</span>
+                            </span>
+                        </button>
+                    </li>
+                </ol>
+            </nav>
 
-                    <ul class="legend" aria-label="Chú giải ghế">
-                        <li><span class="seat seat-mini" aria-hidden="true"></span>Thường <span class="legend-price" id="legend-price-STANDARD"></span></li>
-                        <li><span class="seat seat-mini tier-VIP" aria-hidden="true"></span>VIP <span class="legend-price" id="legend-price-VIP"></span></li>
-                        <li><span class="seat seat-mini tier-COUPLE" aria-hidden="true"></span>Ghế đôi <span class="legend-price" id="legend-price-COUPLE"></span></li>
-                        <li><span class="seat seat-mini is-selected" aria-hidden="true"></span>Đang chọn</li>
-                        <li><span class="seat seat-mini is-held" aria-hidden="true"></span>Người khác đang giữ</li>
-                        <li><span class="seat seat-mini is-booked" aria-hidden="true"></span>Đã bán</li>
-                    </ul>
-                </section>
-
-                <aside class="area-cart" aria-labelledby="cart-title">
-                    <div class="stub">
-                        <div class="stub-top">
-                            <h2 id="cart-title">Vé của bạn <span class="code code-on-dark">BR04 · BR05</span></h2>
-                            <dl class="stub-lines">
-                                <div><dt>Suất</dt><dd id="cart-showtime-label">Chưa chọn</dd></div>
-                                <div><dt>Ghế (<span id="cart-seat-count">0</span>)</dt><dd id="cart-seat-codes">Chưa chọn ghế</dd></div>
-                                <div><dt>Tiền ghế</dt><dd class="num" id="cart-seat-subtotal">0 ₫</dd></div>
-                            </dl>
-                            <button type="button" id="btn-hold-seats" class="btn btn-outline-light btn-block" disabled>Giữ chỗ 5 phút</button>
+            <div class="booking-split">
+                <div class="step-stage-col">
+                    <!-- STEP 1: SHOWTIMES & SEAT MAP -->
+                    <div id="booking-step-1" class="step-panel">
+                        <div class="panel-card showtime-picker-card">
+                            <div class="panel-card-head">
+                                <h2 class="card-title">Chọn suất chiếu</h2>
+                                <div id="booking-date-pills" class="pill-group" role="group" aria-label="Lọc theo ngày chiếu"></div>
+                            </div>
+                            <div id="booking-showtimes-list" class="showtime-pills" aria-live="polite"></div>
                         </div>
 
-                        <div class="stub-body">
-                            <h3 class="stub-h">Bắp nước</h3>
-                            <ul id="booking-combo-list" class="combo-list"></ul>
+                        <div class="panel-card seat-stage-card">
+                            <div class="panel-card-head">
+                                <div>
+                                    <h2 class="card-title">Sơ đồ ghế phòng chiếu</h2>
+                                    <p id="selected-showtime-meta" class="muted-text">Chọn một suất chiếu ở trên để hiển thị sơ đồ phòng chiếu.</p>
+                                </div>
+                                <span class="seat-limit-note">Tối đa 8 ghế / đơn</span>
+                            </div>
 
-                            <form id="online-checkout-form" class="validated-form stub-form" novalidate>
-                                <div class="field">
-                                    <label class="field-label" for="cust-name-input">Họ tên người nhận vé</label>
-                                    <input type="text" id="cust-name-input" name="customerName" required minlength="2" autocomplete="name">
-                                    <span class="error-msg" id="err-cust-name">Nhập họ tên, tối thiểu 2 ký tự.</span>
-                                </div>
-                                <div class="field">
-                                    <label class="field-label" for="cust-phone-input">Số điện thoại</label>
-                                    <input type="tel" id="cust-phone-input" name="customerPhone" required pattern="^0[0-9]{9}$" inputmode="numeric" autocomplete="tel" placeholder="0987654321">
-                                    <span class="error-msg" id="err-cust-phone">Gồm 10 chữ số, bắt đầu bằng 0.</span>
-                                </div>
-                                <div class="field">
-                                    <label class="field-label" for="online-payment-method">Thanh toán</label>
-                                    <select id="online-payment-method" name="paymentMethod">
-                                        <option value="VIETQR">Chuyển khoản VietQR</option>
-                                        <option value="E_WALLET">Ví MoMo / ZaloPay</option>
-                                        <option value="CARD">Thẻ Visa / MasterCard</option>
-                                    </select>
-                                </div>
+                            <div class="cinema-screen" aria-hidden="true">
+                                <div class="screen-arc"></div>
+                                <span>MÀN HÌNH CHIẾU</span>
+                            </div>
 
-                            </form>
-                            <div class="stub-pay">
-                                <div class="perforation" aria-hidden="true"></div>
-                                <dl class="totals">
-                                    <div><dt>Vé</dt><dd class="num" id="final-seat-total">0 ₫</dd></div>
-                                    <div><dt>Bắp nước</dt><dd class="num" id="final-combo-total">0 ₫</dd></div>
-                                    <div class="grand"><dt>Tổng</dt><dd><span class="flap flap-total" id="final-grand-total">0 ₫</span></dd></div>
-                                </dl>
-                                <button type="submit" form="online-checkout-form" class="btn btn-signal btn-block btn-lg">Thanh toán &amp; xuất vé QR</button>
+                            <div id="seat-grid-container" class="seat-map" role="group" aria-label="Sơ đồ ghế phòng chiếu"></div>
+
+                            <ul class="seat-legend" aria-label="Chú giải loại ghế và trạng thái">
+                                <li><span class="seat-swatch tier-STANDARD" aria-hidden="true"></span>Thường <strong id="legend-price-STANDARD" class="mono"></strong></li>
+                                <li><span class="seat-swatch tier-VIP" aria-hidden="true"></span>VIP <strong id="legend-price-VIP" class="mono"></strong></li>
+                                <li><span class="seat-swatch tier-COUPLE" aria-hidden="true"></span>Ghế đôi <strong id="legend-price-COUPLE" class="mono"></strong></li>
+                                <li><span class="seat-swatch state-selected" aria-hidden="true"></span>Đang chọn</li>
+                                <li><span class="seat-swatch state-held" aria-hidden="true"></span>Đang giữ</li>
+                                <li><span class="seat-swatch state-booked" aria-hidden="true"></span>Đã bán</li>
+                            </ul>
+
+                            <div class="step-footer-bar">
+                                <div class="step-footer-left">
+                                    <button type="button" id="btn-hold-seats" class="btn btn-gold" disabled>Giữ chỗ 5 phút</button>
+                                    <button type="button" id="btn-release-seats" class="btn btn-ghost" hidden>Hủy giữ ghế</button>
+                                </div>
+                                <button type="button" id="btn-booking-to-step2" class="btn btn-primary btn-lg" disabled>
+                                    Tiếp tục: Chọn Bắp nước →
+                                </button>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- STEP 2: DEDICATED F&B COMBOS STEP -->
+                    <div id="booking-step-2" class="step-panel" hidden>
+                        <div class="panel-card">
+                            <div class="panel-card-head">
+                                <div>
+                                    <h2 id="booking-step2-heading" class="card-title" tabindex="-1">Chọn Combo Bắp Nước (Tùy chọn)</h2>
+                                    <p class="muted-text">Thêm bắp rang bơ và đồ uống ưu đãi khi mua kèm vé — bạn có thể bỏ qua bước này nếu không có nhu cầu.</p>
+                                </div>
+                                <button type="button" id="btn-clear-booking-combos" class="btn btn-ghost btn-sm" hidden>Bỏ chọn bắp nước</button>
+                            </div>
+
+                            <div id="booking-combo-grid" class="combo-cards-grid" aria-live="polite"></div>
+
+                            <div class="step-footer-bar">
+                                <button type="button" id="btn-booking-back-to-step1" class="btn btn-secondary">
+                                    ← Quay lại chọn ghế
+                                </button>
+                                <button type="button" id="btn-booking-to-step3" class="btn btn-primary btn-lg">
+                                    Tiếp tục: Thanh toán →
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 3: DEDICATED PAYMENT STEP -->
+                    <div id="booking-step-3" class="step-panel" hidden>
+                        <div class="panel-card">
+                            <div class="panel-card-head">
+                                <div>
+                                    <h2 id="booking-step3-heading" class="card-title" tabindex="-1">Xác nhận &amp; Thanh toán</h2>
+                                    <p class="muted-text">Kiểm tra lại thông tin liên hệ và chọn phương thức thanh toán để nhận vé điện tử QR tức thì.</p>
+                                </div>
+                            </div>
+
+                            <div id="online-review-summary" class="review-strip"></div>
+
+                            <form id="online-checkout-form" class="app-form" method="POST" aria-labelledby="booking-step3-heading" novalidate>
+                                <div class="form-row-2">
+                                    <div class="form-field">
+                                        <label for="cust-name-input">Họ tên người nhận vé</label>
+                                        <input type="text" id="cust-name-input" name="customerName" required minlength="2" autocomplete="name" enterkeyhint="next" placeholder="Nguyễn Văn A">
+                                        <span class="field-error">Vui lòng nhập họ tên tối thiểu 2 ký tự.</span>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="cust-phone-input">Số điện thoại</label>
+                                        <input type="tel" id="cust-phone-input" name="customerPhone" required pattern="^0[0-9]{9,10}$" inputmode="numeric" autocomplete="tel" enterkeyhint="done" placeholder="0987654321">
+                                        <span class="field-error">Số điện thoại gồm 10–11 chữ số, bắt đầu bằng 0.</span>
+                                    </div>
+                                </div>
+
+                                <fieldset class="payment-fieldset">
+                                    <legend>Phương thức thanh toán</legend>
+                                    <div class="payment-radio-grid">
+                                        <label class="pay-option-card">
+                                            <input type="radio" name="onlinePaymentMethod" value="VIETQR" checked>
+                                            <span class="pay-option-body">
+                                                <span class="pay-option-title">Chuyển khoản nhanh VietQR</span>
+                                                <span class="pay-option-sub">Quét mã QR ngân hàng 24/7, xác nhận tức thì</span>
+                                            </span>
+                                        </label>
+                                        <label class="pay-option-card">
+                                            <input type="radio" name="onlinePaymentMethod" value="E_WALLET">
+                                            <span class="pay-option-body">
+                                                <span class="pay-option-title">Ví điện tử (MoMo / ZaloPay)</span>
+                                                <span class="pay-option-sub">Thanh toán một chạm qua ứng dụng ví</span>
+                                            </span>
+                                        </label>
+                                        <label class="pay-option-card">
+                                            <input type="radio" name="onlinePaymentMethod" value="CARD">
+                                            <span class="pay-option-body">
+                                                <span class="pay-option-title">Thẻ quốc tế / Nội địa</span>
+                                                <span class="pay-option-sub">Hỗ trợ Visa, MasterCard, Napas</span>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </fieldset>
+
+                                <div class="step-footer-bar">
+                                    <button type="button" id="btn-booking-back-to-step2" class="btn btn-secondary">
+                                        ← Quay lại Bắp nước
+                                    </button>
+                                    <button type="submit" id="btn-confirm-online" class="btn btn-primary btn-lg">
+                                        Thanh toán &amp; Xuất vé QR
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Persistent Order Summary Rail -->
+                <aside class="panel-card order-summary-rail" aria-labelledby="checkout-sidebar-title">
+                    <div class="rail-header">
+                        <h2 id="checkout-sidebar-title" class="card-title">Tóm tắt đơn hàng</h2>
+                        <span id="booking-step-badge" class="badge badge-gold">Bước 1 / 3</span>
+                    </div>
+
+                    <div class="summary-box">
+                        <dl class="summary-dl">
+                            <div><dt>Phim</dt><dd id="rail-booking-movie">—</dd></div>
+                            <div><dt>Suất chiếu</dt><dd id="cart-showtime-label">Chưa chọn</dd></div>
+                            <div><dt>Ghế (<span id="cart-seat-count">0</span>)</dt><dd id="cart-seat-codes" class="seat-codes-val">Chưa chọn ghế</dd></div>
+                            <div><dt>Tạm tính vé</dt><dd id="cart-seat-subtotal" class="mono">0 ₫</dd></div>
+                        </dl>
+                    </div>
+
+                    <div class="rail-combos-box">
+                        <div class="rail-subhead">
+                            <span class="sub-heading">Bắp nước đã chọn</span>
+                            <button type="button" class="link-btn" id="btn-rail-edit-combos" hidden>Thay đổi</button>
+                        </div>
+                        <ul id="rail-booking-combos" class="rail-item-list">
+                            <li class="muted-text">Chưa chọn combo bắp nước.</li>
+                        </ul>
+                    </div>
+
+                    <div class="checkout-totals">
+                        <div class="total-line"><span>Tiền vé</span><strong id="final-seat-total" class="mono">0 ₫</strong></div>
+                        <div class="total-line"><span>Bắp nước</span><strong id="final-combo-total" class="mono">0 ₫</strong></div>
+                        <div class="total-line grand-total"><span>Tổng thanh toán</span><strong id="final-grand-total" class="mono">0 ₫</strong></div>
+                    </div>
+
+                    <div class="rail-actions">
+                        <button type="button" id="rail-booking-cta" class="btn btn-primary btn-lg btn-block" disabled>
+                            Tiếp tục: Chọn Bắp nước →
+                        </button>
                     </div>
                 </aside>
             </div>
-
-            <nav class="stepbar" aria-label="Các bước đặt vé">
-                <button type="button" class="step" data-step-go="1">Suất</button>
-                <button type="button" class="step" data-step-go="2">Ghế <small id="step-seat-count">0</small></button>
-                <button type="button" class="step" data-step-go="3">Thanh toán <small id="step-total">0 ₫</small></button>
-            </nav>
         </section>
 
-        <!-- ============================== CSD02: BÁN TẠI QUẦY ============================== -->
-        <section id="tab-pos" class="tab-panel" role="tabpanel" aria-labelledby="heading-pos" hidden>
-            <div class="page-head">
-                <h1 id="heading-pos">Bán vé tại quầy <span class="code">CSD02 · BR04 · BR05</span></h1>
-                <p class="lede">Chọn suất, bấm ghế trống trên sơ đồ, thêm bắp nước rồi thu tiền.</p>
-            </div>
-
-            <div class="pos">
-                <section class="panel" aria-labelledby="pos-seat-title">
-                    <div class="field">
-                        <label class="field-label" for="pos-showtime-select">Suất chiếu</label>
-                        <select id="pos-showtime-select"></select>
-                    </div>
-                    <h2 id="pos-seat-title" class="panel-h">Ghế <span class="meta" id="pos-seat-summary">chưa chọn</span></h2>
-                    <div class="screen" aria-hidden="true"><span>Màn hình</span></div>
-                    <div id="pos-seat-grid" class="seat-map seat-map-compact" role="group" aria-label="Sơ đồ ghế tại quầy"></div>
-                </section>
-
-                <section class="panel" aria-labelledby="pos-pay-title">
-                    <h2 id="pos-pay-title" class="panel-h">Thu tiền</h2>
-                    <form id="pos-checkout-form" class="validated-form" novalidate>
-                        <div class="row-2">
-                            <div class="field">
-                                <label class="field-label" for="pos-combo-select">Combo</label>
-                                <select id="pos-combo-select"></select>
-                            </div>
-                            <div class="field field-narrow">
-                                <label class="field-label" for="pos-combo-qty">Số lượng</label>
-                                <input type="number" id="pos-combo-qty" min="0" max="20" value="1" inputmode="numeric">
-                            </div>
-                        </div>
-                        <div class="field">
-                            <label class="field-label" for="pos-customer-name">Tên khách</label>
-                            <input type="text" id="pos-customer-name" required value="Khách tại quầy">
-                            <span class="error-msg">Nhập tên hoặc ghi chú khách.</span>
-                        </div>
-                        <div class="field">
-                            <label class="field-label" for="pos-payment-method">Hình thức thu</label>
-                            <select id="pos-payment-method">
-                                <option value="CASH">Tiền mặt</option>
-                                <option value="VIETQR">VietQR tại quầy</option>
-                                <option value="CARD">Quẹt thẻ</option>
-                            </select>
-                        </div>
-                        <dl class="totals totals-light">
-                            <div class="grand"><dt>Tạm tính</dt><dd class="num" id="pos-total">0 ₫</dd></div>
-                        </dl>
-                        <button type="submit" class="btn btn-signal btn-block btn-lg">Thu tiền &amp; in vé</button>
-                    </form>
-                    <div id="pos-latest-receipt" class="receipt" aria-live="polite">
-                        <p class="empty">Chưa có giao dịch nào trong ca này.</p>
-                    </div>
-                </section>
-            </div>
-        </section>
-
-        <!-- ============================== CSD03: PHIM & LỊCH CHIẾU ============================== -->
-        <section id="tab-schedule" class="tab-panel" role="tabpanel" aria-labelledby="heading-schedule" hidden>
-            <div class="page-head">
-                <h1 id="heading-schedule">Phim &amp; lịch chiếu <span class="code">CSD03 · BR01</span></h1>
-                <p class="lede">Mỗi suất tự cộng 15 phút dọn phòng sau khi phim kết thúc; suất trùng giờ trong cùng phòng bị từ chối.</p>
-            </div>
-
-            <section class="panel" aria-labelledby="timeline-title">
-                <div class="panel-bar">
-                    <h2 id="timeline-title" class="panel-h">Dòng thời gian phòng chiếu</h2>
-                    <label class="field field-inline">
-                        <span class="field-label">Ngày</span>
-                        <select id="timeline-date"></select>
-                    </label>
+        <!-- ==================== VIEW 2: VÉ CỦA TÔI (CUSTOMER) ==================== -->
+        <section id="view-my-tickets" class="app-view" aria-labelledby="my-tickets-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="my-tickets-heading" class="view-title">Vé &amp; Lịch sử giao dịch của tôi</h1>
+                    <p class="view-subtitle">Xuất trình mã QR tại cổng soát vé hoặc hủy vé trước giờ khởi chiếu.</p>
                 </div>
-                <div id="schedule-timeline" class="timeline"></div>
-                <p class="meta timeline-note"><span class="tl-swatch" aria-hidden="true"></span>Phần gạch chéo là 15 phút dọn phòng (BR01).</p>
-            </section>
+                <div class="pill-group" role="tablist" aria-label="Chế độ xem vé và hóa đơn">
+                    <button type="button" class="pill-btn is-active" data-mytickets-tab="tickets" aria-selected="true">Vé điện tử QR</button>
+                    <button type="button" class="pill-btn" data-mytickets-tab="invoices" aria-selected="false">Lịch sử hóa đơn</button>
+                </div>
+            </div>
 
-            <div class="row-2 row-gap">
-                <section class="panel" aria-labelledby="new-show-title">
-                    <h2 id="new-show-title" class="panel-h">Lập suất chiếu</h2>
-                    <form id="create-showtime-form" class="validated-form" novalidate>
-                        <div class="field">
-                            <label class="field-label" for="sched-movie-id">Phim</label>
-                            <select id="sched-movie-id" required></select>
-                        </div>
-                        <div class="field">
-                            <label class="field-label" for="sched-auditorium-id">Phòng chiếu</label>
-                            <select id="sched-auditorium-id" required></select>
-                        </div>
-                        <div class="row-2">
-                            <div class="field">
-                                <label class="field-label" for="sched-start-time">Bắt đầu</label>
-                                <input type="text" id="sched-start-time" required inputmode="numeric" autocomplete="off"
-                                       placeholder="15/11/2026 20:30" pattern="\s*\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}\s*">
-                                <span class="error-msg">Nhập dạng ngày/tháng/năm giờ:phút, ví dụ 15/11/2026 20:30.</span>
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="sched-base-price">Giá gốc (₫)</label>
-                                <input type="number" id="sched-base-price" required min="1000" step="1000" value="95000" inputmode="numeric">
-                                <span class="error-msg">Giá vé phải lớn hơn 0 ₫.</span>
-                            </div>
-                        </div>
-                        <div class="actions">
-                            <button type="submit" class="btn btn-signal">Tạo suất chiếu</button>
-                            <button type="button" id="btn-test-br01-conflict" class="btn btn-quiet">Thử tạo suất trùng giờ</button>
-                        </div>
-                    </form>
+            <div id="my-tickets-panel">
+                <div id="my-tickets-grid" class="ticket-cards-grid" aria-live="polite"></div>
+            </div>
+
+            <div id="my-invoices-panel" hidden>
+                <div class="panel-card">
+                    <h2 class="card-title" id="my-invoices-title">Hóa đơn đã thanh toán</h2>
+                    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="my-invoices-title">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Mã hóa đơn</th>
+                                    <th scope="col">Phim &amp; Suất chiếu</th>
+                                    <th scope="col">Combo F&amp;B</th>
+                                    <th scope="col">Thanh toán</th>
+                                    <th scope="col" class="num">Tổng tiền</th>
+                                    <th scope="col">Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody id="my-invoices-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 3: TỔNG QUAN DOANH THU (MANAGER ONLY) ==================== -->
+        <section id="view-dashboard" class="app-view" aria-labelledby="dashboard-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="dashboard-heading" class="view-title">Tổng quan vận hành &amp; Doanh thu</h1>
+                    <p class="view-subtitle">Theo dõi doanh thu thời gian thực theo kênh bán, từng bộ phim và sổ hóa đơn.</p>
+                </div>
+                <button type="button" class="btn btn-secondary" id="btn-refresh-dashboard">Làm mới số liệu</button>
+            </div>
+
+            <div class="kpi-grid">
+                <article class="kpi-card kpi-highlight">
+                    <span class="kpi-label">Tổng doanh thu thực thu</span>
+                    <strong class="kpi-value mono" id="kpi-total-revenue">0 ₫</strong>
+                    <span class="kpi-sub" id="kpi-channel-split">Online 0 ₫ · Quầy POS 0 ₫</span>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Doanh thu vé xem phim</span>
+                    <strong class="kpi-value mono" id="kpi-seat-revenue">0 ₫</strong>
+                    <span class="kpi-sub" id="kpi-tickets-sub">0 vé hiệu lực · 0 đã hủy</span>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Doanh thu Bắp nước F&amp;B</span>
+                    <strong class="kpi-value mono" id="kpi-combo-revenue">0 ₫</strong>
+                    <span class="kpi-sub" id="kpi-combo-share">0% tổng doanh thu</span>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Tỷ lệ soát vé vào rạp</span>
+                    <strong class="kpi-value mono" id="kpi-checkin-rate">0%</strong>
+                    <span class="kpi-sub" id="kpi-invoices-sub">0 hóa đơn đã thanh toán</span>
+                </article>
+            </div>
+
+            <div class="dashboard-charts-grid">
+                <section class="panel-card" aria-labelledby="chart-movie-rev-title">
+                    <h2 id="chart-movie-rev-title" class="card-title">Doanh thu vé theo phim</h2>
+                    <p class="muted-text chart-note">Chỉ tính giá vé hiệu lực (không gộp combo, đã khấu trừ vé hủy).</p>
+                    <div id="movie-revenue-bars" class="bar-chart-list"></div>
                 </section>
 
-                <section class="panel" aria-labelledby="new-movie-title">
-                    <h2 id="new-movie-title" class="panel-h">Thêm phim</h2>
-                    <form id="save-movie-form" class="validated-form" novalidate>
-                        <div class="row-2">
-                            <div class="field">
-                                <label class="field-label" for="movie-title-input">Tên phim</label>
-                                <input type="text" id="movie-title-input" required minlength="2" placeholder="Mưa Đỏ">
-                                <span class="error-msg">Nhập tên phim.</span>
+                <section class="panel-card" aria-labelledby="chart-mix-title">
+                    <h2 id="chart-mix-title" class="card-title">Cơ cấu doanh thu</h2>
+                    <div class="mix-blocks">
+                        <div class="mix-item">
+                            <div class="mix-head">
+                                <span>Kênh bán vé: Trực tuyến vs Quầy POS</span>
+                                <span id="mix-channel-pct" class="mono muted-text">0% / 0%</span>
                             </div>
-                            <div class="field">
-                                <label class="field-label" for="movie-genre-input">Thể loại</label>
-                                <input type="text" id="movie-genre-input" required value="Hành động / Lịch sử">
-                                <span class="error-msg">Nhập thể loại.</span>
+                            <div class="stacked-bar" aria-hidden="true">
+                                <span id="bar-online-share" class="bar-seg seg-sky" style="width:50%"></span>
+                                <span id="bar-pos-share" class="bar-seg seg-amber" style="width:50%"></span>
                             </div>
-                        </div>
-                        <div class="row-3">
-                            <div class="field">
-                                <label class="field-label" for="movie-duration-input">Thời lượng (phút)</label>
-                                <input type="number" id="movie-duration-input" required min="30" max="360" value="125" inputmode="numeric">
-                                <span class="error-msg">Từ 30 đến 360 phút.</span>
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="movie-rating-input">Độ tuổi</label>
-                                <select id="movie-rating-input">
-                                    <option value="P">P · Mọi lứa tuổi</option>
-                                    <option value="T13">T13</option>
-                                    <option value="T16" selected>T16</option>
-                                    <option value="T18">T18</option>
-                                </select>
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="movie-status-input">Trạng thái</label>
-                                <select id="movie-status-input">
-                                    <option value="SHOWING">Đang chiếu</option>
-                                    <option value="COMING_SOON">Sắp chiếu</option>
-                                </select>
+                            <div class="mix-legend">
+                                <span><i class="dot dot-sky"></i>Trực tuyến: <strong id="val-online-rev" class="mono">0 ₫</strong></span>
+                                <span><i class="dot dot-amber"></i>Quầy POS: <strong id="val-pos-rev" class="mono">0 ₫</strong></span>
                             </div>
                         </div>
-                        <div class="row-2">
-                            <div class="field">
-                                <label class="field-label" for="movie-director-input">Đạo diễn</label>
-                                <input type="text" id="movie-director-input" placeholder="Đặng Thái Huyền">
+
+                        <div class="mix-item">
+                            <div class="mix-head">
+                                <span>Nguồn thu: Vé phim vs Combo F&amp;B</span>
+                                <span id="mix-source-pct" class="mono muted-text">0% / 0%</span>
                             </div>
-                            <div class="field">
-                                <label class="field-label" for="movie-cast-input">Diễn viên</label>
-                                <input type="text" id="movie-cast-input" placeholder="Đỗ Nhật Hoàng, Hạ Anh">
+                            <div class="stacked-bar" aria-hidden="true">
+                                <span id="bar-seat-share" class="bar-seg seg-crimson" style="width:50%"></span>
+                                <span id="bar-combo-share" class="bar-seg seg-emerald" style="width:50%"></span>
+                            </div>
+                            <div class="mix-legend">
+                                <span><i class="dot dot-crimson"></i>Vé xem phim: <strong id="val-seat-rev" class="mono">0 ₫</strong></span>
+                                <span><i class="dot dot-emerald"></i>Combo F&amp;B: <strong id="val-combo-rev" class="mono">0 ₫</strong></span>
                             </div>
                         </div>
-                        <div class="actions">
-                            <button type="submit" class="btn btn-dark">Lưu phim</button>
-                        </div>
-                    </form>
+                    </div>
                 </section>
             </div>
 
-            <section class="panel" aria-labelledby="table-showtimes-title">
-                <h2 id="table-showtimes-title" class="panel-h">Tất cả suất chiếu</h2>
-                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="table-showtimes-title">
-                    <table class="table">
+            <section class="panel-card" aria-labelledby="ledger-title">
+                <div class="panel-card-head">
+                    <h2 id="ledger-title" class="card-title">Sổ hóa đơn giao dịch</h2>
+                    <search class="inline-search">
+                        <label class="sr-only" for="ledger-search-input">Lọc hóa đơn</label>
+                        <input type="search" id="ledger-search-input" placeholder="Tìm mã hóa đơn, khách hàng, phim...">
+                        <select id="ledger-channel-filter" aria-label="Lọc theo kênh bán">
+                            <option value="ALL">Mọi kênh</option>
+                            <option value="ONLINE">Trực tuyến</option>
+                            <option value="POS">Quầy POS</option>
+                        </select>
+                    </search>
+                </div>
+                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="ledger-title">
+                    <table class="data-table">
                         <thead>
                             <tr>
-                                <th scope="col">Mã</th>
-                                <th scope="col">Phim</th>
-                                <th scope="col">Phòng</th>
-                                <th scope="col">Bắt đầu</th>
-                                <th scope="col">Khóa phòng đến</th>
-                                <th scope="col" class="num">Giá gốc</th>
-                                <th scope="col" class="num">Ghế trống</th>
+                                <th scope="col">Mã hóa đơn</th>
+                                <th scope="col">Khách hàng</th>
+                                <th scope="col">Phim &amp; Phòng</th>
+                                <th scope="col">Kênh / Hình thức</th>
+                                <th scope="col">Combo F&amp;B</th>
+                                <th scope="col" class="num">Tiền vé</th>
+                                <th scope="col" class="num">Tiền F&amp;B</th>
+                                <th scope="col" class="num">Tổng thu</th>
+                                <th scope="col">Trạng thái</th>
                             </tr>
                         </thead>
-                        <tbody id="showtimes-table-body"></tbody>
+                        <tbody id="ledger-table-body"></tbody>
                     </table>
                 </div>
             </section>
         </section>
 
-        <!-- ============================== CSD04: COMBO F&B ============================== -->
-        <section id="tab-combo" class="tab-panel" role="tabpanel" aria-labelledby="heading-combo" hidden>
-            <div class="page-head">
-                <h1 id="heading-combo">Combo bắp nước <span class="code">CSD04</span></h1>
-                <p class="lede">Combo ngừng kinh doanh được giữ lại để hóa đơn cũ vẫn tra cứu được.</p>
+        <!-- ==================== VIEW 4: QUẦY BÁN VÉ POS (STAFF & MANAGER) ==================== -->
+        <section id="view-pos" class="app-view" aria-labelledby="pos-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="pos-heading" class="view-title" tabindex="-1">Quầy bán vé trực tiếp (POS)</h1>
+                    <p class="view-subtitle">Quy trình 3 bước tách biệt: Chọn suất &amp; ghế, thêm bắp nước F&amp;B, và thu ngân xuất vé QR tại quầy.</p>
+                </div>
             </div>
 
-            <div class="combo-layout">
-                <section class="panel" aria-labelledby="combo-form-title">
-                    <h2 id="combo-form-title" class="panel-h">Thêm hoặc sửa combo</h2>
-                    <form id="save-combo-form" class="validated-form" novalidate>
+            <!-- 3-Step POS Progress Tracker -->
+            <nav class="step-nav" aria-label="Quy trình bán vé tại quầy POS">
+                <ol class="step-tracker" id="pos-stepper">
+                    <li class="step-item is-active" data-pos-step-item="1">
+                        <button type="button" class="step-btn" data-pos-step="1" aria-current="step">
+                            <span class="step-num">1</span>
+                            <span class="step-copy">
+                                <span class="step-title">Suất chiếu &amp; Ghế ngồi</span>
+                                <span class="step-desc">Chọn suất và ghế trống tại quầy</span>
+                            </span>
+                        </button>
+                    </li>
+                    <li class="step-item" data-pos-step-item="2">
+                        <button type="button" class="step-btn" data-pos-step="2">
+                            <span class="step-num">2</span>
+                            <span class="step-copy">
+                                <span class="step-title">Bắp nước (F&amp;B)</span>
+                                <span class="step-desc">Thêm combo bắp rang &amp; đồ uống</span>
+                            </span>
+                        </button>
+                    </li>
+                    <li class="step-item" data-pos-step-item="3">
+                        <button type="button" class="step-btn" data-pos-step="3">
+                            <span class="step-num">3</span>
+                            <span class="step-copy">
+                                <span class="step-title">Thu ngân &amp; Thanh toán</span>
+                                <span class="step-desc">Thu tiền, tính tiền thối &amp; in vé QR</span>
+                            </span>
+                        </button>
+                    </li>
+                </ol>
+            </nav>
+
+            <div class="pos-layout">
+                <div class="step-stage-col">
+                    <!-- POS STEP 1: SHOWTIME & SEAT MAP -->
+                    <section id="pos-step-1" class="panel-card step-panel" aria-labelledby="pos-seat-heading">
+                        <div class="form-field" style="margin-bottom:18px">
+                            <label for="pos-showtime-select">Chọn suất chiếu đang mở</label>
+                            <select id="pos-showtime-select"></select>
+                        </div>
+
+                        <div class="panel-card-head">
+                            <h2 id="pos-seat-heading" class="card-title" tabindex="-1">Sơ đồ ghế phòng chiếu</h2>
+                            <span id="pos-seat-summary" class="muted-text">Chưa chọn ghế</span>
+                        </div>
+
+                        <div class="cinema-screen" aria-hidden="true">
+                            <div class="screen-arc"></div>
+                            <span>MÀN HÌNH</span>
+                        </div>
+                        <div id="pos-seat-grid" class="seat-map seat-map-compact" role="group" aria-label="Sơ đồ ghế tại quầy POS"></div>
+
+                        <ul class="seat-legend seat-legend-compact" aria-label="Chú giải sơ đồ ghế POS">
+                            <li><span class="seat-swatch tier-STANDARD" aria-hidden="true"></span>Thường</li>
+                            <li><span class="seat-swatch tier-VIP" aria-hidden="true"></span>VIP</li>
+                            <li><span class="seat-swatch tier-COUPLE" aria-hidden="true"></span>Đôi</li>
+                            <li><span class="seat-swatch state-selected" aria-hidden="true"></span>Đang chọn</li>
+                            <li><span class="seat-swatch state-held" aria-hidden="true"></span>Online giữ</li>
+                            <li><span class="seat-swatch state-booked" aria-hidden="true"></span>Đã bán</li>
+                        </ul>
+
+                        <div class="step-footer-bar">
+                            <button type="button" id="btn-pos-skip-to-pay" class="btn btn-secondary" disabled>
+                                Bỏ qua bắp nước → Thanh toán
+                            </button>
+                            <button type="button" id="btn-pos-to-step2" class="btn btn-primary btn-lg" disabled>
+                                Tiếp tục: Chọn Bắp nước →
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- POS STEP 2: DEDICATED F&B COMBOS STEP -->
+                    <section id="pos-step-2" class="panel-card step-panel" aria-labelledby="pos-step2-heading" hidden>
+                        <div class="panel-card-head">
+                            <div>
+                                <h2 id="pos-step2-heading" class="card-title" tabindex="-1">Chọn Bắp nước &amp; Combo tại quầy</h2>
+                                <p class="muted-text">Chọn số lượng combo bắp nước khách đặt mua kèm vé, hoặc chuyển thẳng sang thu ngân.</p>
+                            </div>
+                            <button type="button" id="btn-clear-pos-combos" class="btn btn-ghost btn-sm" hidden>Xóa hết bắp nước</button>
+                        </div>
+
+                        <div id="pos-combo-grid" class="combo-cards-grid" aria-live="polite"></div>
+
+                        <div class="step-footer-bar">
+                            <button type="button" id="btn-pos-back-to-step1" class="btn btn-secondary">
+                                ← Quay lại chọn ghế
+                            </button>
+                            <button type="button" id="btn-pos-to-step3" class="btn btn-primary btn-lg">
+                                Tiếp tục: Thu ngân &amp; Thanh toán →
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- POS STEP 3: DEDICATED PAYMENT & CASH CALCULATOR STEP -->
+                    <section id="pos-step-3" class="panel-card step-panel" aria-labelledby="pos-pay-heading" hidden>
+                        <div class="panel-card-head">
+                            <div>
+                                <h2 id="pos-pay-heading" class="card-title" tabindex="-1">Thu ngân &amp; Xuất vé QR tại quầy</h2>
+                                <p class="muted-text">Nhập thông tin khách, chọn hình thức thu tiền và xuất vé QR ngay lập tức.</p>
+                            </div>
+                        </div>
+
+                        <div id="pos-review-summary" class="review-strip"></div>
+
+                        <form id="pos-checkout-form" class="app-form" method="POST" aria-labelledby="pos-pay-heading" novalidate>
+                            <div class="form-row-2">
+                                <div class="form-field">
+                                    <label for="pos-customer-name">Tên khách hàng</label>
+                                    <input type="text" id="pos-customer-name" name="customerName" required minlength="2" value="Khách tại quầy" enterkeyhint="next">
+                                    <span class="field-error">Nhập tên khách hoặc ghi chú.</span>
+                                </div>
+                                <div class="form-field">
+                                    <label for="pos-customer-phone">Số điện thoại (tùy chọn)</label>
+                                    <input type="tel" id="pos-customer-phone" name="customerPhone" placeholder="09xxxxxxxx" inputmode="numeric" enterkeyhint="done">
+                                </div>
+                            </div>
+
+                            <fieldset class="payment-fieldset">
+                                <legend>Hình thức thu tiền</legend>
+                                <div class="payment-radio-grid">
+                                    <label class="pay-option-card">
+                                        <input type="radio" name="posPaymentMethod" value="CASH" checked>
+                                        <span class="pay-option-body">
+                                            <span class="pay-option-title">Tiền mặt tại quầy</span>
+                                            <span class="pay-option-sub">Hỗ trợ tự động tính tiền thối lại</span>
+                                        </span>
+                                    </label>
+                                    <label class="pay-option-card">
+                                        <input type="radio" name="posPaymentMethod" value="VIETQR">
+                                        <span class="pay-option-body">
+                                            <span class="pay-option-title">Chuyển khoản VietQR</span>
+                                            <span class="pay-option-sub">Khách quét mã QR tại màn hình quầy</span>
+                                        </span>
+                                    </label>
+                                    <label class="pay-option-card">
+                                        <input type="radio" name="posPaymentMethod" value="CARD">
+                                        <span class="pay-option-body">
+                                            <span class="pay-option-title">Quẹt thẻ POS</span>
+                                            <span class="pay-option-sub">Thẻ Visa, MasterCard, ATM nội địa</span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </fieldset>
+
+                            <div id="pos-cash-box" class="cash-calc-box">
+                                <div class="form-field">
+                                    <label for="pos-cash-received">Tiền khách đưa (₫)</label>
+                                    <input type="number" id="pos-cash-received" min="0" step="1000" inputmode="numeric" placeholder="Nhập số tiền mặt khách đưa">
+                                </div>
+                                <div class="quick-cash-pills" aria-label="Mệnh giá tiền nhanh">
+                                    <button type="button" class="chip-btn" data-cash-preset="100000">100k</button>
+                                    <button type="button" class="chip-btn" data-cash-preset="200000">200k</button>
+                                    <button type="button" class="chip-btn" data-cash-preset="500000">500k</button>
+                                    <button type="button" class="chip-btn" data-cash-preset="EXACT">Đủ tiền</button>
+                                </div>
+                                <div class="change-line">
+                                    <span>Tiền thối lại</span>
+                                    <strong id="pos-cash-change" class="mono">0 ₫</strong>
+                                </div>
+                            </div>
+
+                            <div class="step-footer-bar">
+                                <button type="button" id="btn-pos-back-to-step2" class="btn btn-secondary">
+                                    ← Quay lại Bắp nước
+                                </button>
+                                <button type="submit" id="btn-confirm-pos" class="btn btn-primary btn-lg">
+                                    Thu tiền &amp; In vé QR
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+
+                <!-- Persistent POS Order Summary Rail -->
+                <aside class="panel-card order-summary-rail" aria-labelledby="pos-rail-title">
+                    <div class="rail-header">
+                        <h2 id="pos-rail-title" class="card-title">Đơn hàng tại quầy</h2>
+                        <span id="pos-step-badge" class="badge badge-gold">Bước 1 / 3</span>
+                    </div>
+
+                    <div class="summary-box">
+                        <dl class="summary-dl">
+                            <div><dt>Suất chiếu</dt><dd id="pos-rail-showtime">—</dd></div>
+                            <div><dt>Ghế (<span id="pos-rail-seat-count">0</span>)</dt><dd id="pos-rail-seat-codes" class="seat-codes-val">Chưa chọn ghế</dd></div>
+                            <div><dt>Tạm tính vé</dt><dd id="pos-rail-seat-sub" class="mono">0 ₫</dd></div>
+                        </dl>
+                    </div>
+
+                    <div class="rail-combos-box">
+                        <div class="rail-subhead">
+                            <span class="sub-heading">Bắp nước đã chọn</span>
+                            <button type="button" class="link-btn" id="btn-pos-rail-edit-combos" hidden>Thay đổi</button>
+                        </div>
+                        <ul id="pos-rail-combos" class="rail-item-list">
+                            <li class="muted-text">Chưa chọn combo bắp nước.</li>
+                        </ul>
+                    </div>
+
+                    <div class="checkout-totals">
+                        <div class="total-line"><span>Tiền vé</span><strong id="pos-seat-total" class="mono">0 ₫</strong></div>
+                        <div class="total-line"><span>Bắp nước</span><strong id="pos-combo-total" class="mono">0 ₫</strong></div>
+                        <div class="total-line grand-total"><span>Cần thu</span><strong id="pos-grand-total" class="mono">0 ₫</strong></div>
+                    </div>
+
+                    <div class="rail-actions">
+                        <button type="button" id="rail-pos-cta" class="btn btn-primary btn-lg btn-block" disabled>
+                            Tiếp tục: Chọn Bắp nước →
+                        </button>
+                    </div>
+
+                    <div id="pos-latest-receipt" class="pos-receipt" aria-live="polite">
+                        <p class="muted-text">Chưa có giao dịch phát sinh trong phiên làm việc.</p>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 5: SOÁT VÉ QR (STAFF & MANAGER) ==================== -->
+        <section id="view-checkin" class="app-view" aria-labelledby="checkin-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="checkin-heading" class="view-title">Cổng soát vé điện tử QR</h1>
+                    <p class="view-subtitle">Quét mã QR hoặc nhập mã vé để xác thực hợp lệ, đúng ngày chiếu và chặn vé trùng.</p>
+                </div>
+            </div>
+
+            <div class="gate-hero-grid">
+                <section class="panel-card" aria-labelledby="scanner-title">
+                    <h2 id="scanner-title" class="card-title">Quét / Nhập mã vé</h2>
+                    <form id="qr-checkin-form" class="app-form gate-form" novalidate>
+                        <div class="form-field form-grow">
+                            <label for="qr-code-input">Mã vé hoặc chuỗi QR</label>
+                            <p class="field-hint">Hỗ trợ nhập mã vé (ví dụ TKT-002-D04) hoặc quét trực tiếp từ máy đọc mã vạch.</p>
+                            <input type="text" id="qr-code-input" required placeholder="Nhập hoặc quét mã vé..." autocomplete="off" spellcheck="false">
+                            <span class="field-error">Vui lòng nhập hoặc quét mã vé.</span>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-lg">Xác thực vé</button>
+                    </form>
+                </section>
+
+                <section class="panel-card gate-result-card" aria-labelledby="gate-status-title">
+                    <h2 id="gate-status-title" class="card-title">Kết quả soát vé</h2>
+                    <div id="checkin-result-box" class="gate-result-box" aria-live="polite">
+                        <p class="gate-idle">Sẵn sàng quét vé tại cổng phòng chiếu.</p>
+                    </div>
+                </section>
+            </div>
+
+            <section class="panel-card" aria-labelledby="all-tickets-title">
+                <div class="panel-card-head">
+                    <h2 id="all-tickets-title" class="card-title">Danh sách vé đã phát hành</h2>
+                    <search class="inline-search">
+                        <label class="sr-only" for="tickets-search-input">Tìm mã vé hoặc khách hàng</label>
+                        <input type="search" id="tickets-search-input" placeholder="Tìm mã vé, tên khách, phim...">
+                        <select id="tickets-status-filter" aria-label="Lọc trạng thái vé">
+                            <option value="ALL">Mọi trạng thái</option>
+                            <option value="ISSUED">Chưa soát (Hiệu lực)</option>
+                            <option value="CHECKED_IN">Đã soát vé</option>
+                            <option value="CANCELLED">Đã hủy</option>
+                        </select>
+                    </search>
+                </div>
+                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="all-tickets-title">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Mã vé</th>
+                                <th scope="col">Khách hàng</th>
+                                <th scope="col">Phim &amp; Suất chiếu</th>
+                                <th scope="col">Ghế</th>
+                                <th scope="col" class="num">Giá vé</th>
+                                <th scope="col">Trạng thái</th>
+                                <th scope="col" class="actions-col">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tickets-table-body"></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
+        <!-- ==================== VIEW 6: PHIM & LỊCH CHIẾU (MANAGER ONLY) ==================== -->
+        <section id="view-schedule" class="app-view" aria-labelledby="schedule-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="schedule-heading" class="view-title">Quản lý Phim &amp; Lịch chiếu</h1>
+                    <p class="view-subtitle">Hệ thống tự động tính thêm 15 phút dọn phòng sau mỗi suất chiếu và ngăn xung đột lịch phòng.</p>
+                </div>
+                <div class="pill-group" role="tablist" aria-label="Mục quản lý phim và lịch chiếu">
+                    <button type="button" class="pill-btn is-active" data-sched-tab="showtimes" aria-selected="true">Lịch chiếu &amp; Phòng</button>
+                    <button type="button" class="pill-btn" data-sched-tab="movies" aria-selected="false">Danh mục phim</button>
+                </div>
+            </div>
+
+            <!-- Sub-tab A: Showtimes & Timeline -->
+            <div id="sched-sub-showtimes">
+                <section class="panel-card" aria-labelledby="timeline-heading">
+                    <div class="panel-card-head">
+                        <div>
+                            <h2 id="timeline-heading" class="card-title">Biểu đồ thời gian phòng chiếu</h2>
+                            <p class="muted-text">Phần gạch chéo cuối mỗi suất là 15 phút dọn vệ sinh phòng.</p>
+                        </div>
+                        <div class="inline-field">
+                            <label for="timeline-date">Ngày chiếu</label>
+                            <select id="timeline-date"></select>
+                        </div>
+                    </div>
+                    <div id="schedule-timeline" class="timeline-grid"></div>
+                </section>
+
+                <div class="split-40-60">
+                    <section class="panel-card" aria-labelledby="create-showtime-heading">
+                        <h2 id="create-showtime-heading" class="card-title">Lập suất chiếu mới</h2>
+                        <form id="create-showtime-form" class="app-form" novalidate>
+                            <div class="form-field">
+                                <label for="sched-movie-id">Bộ phim</label>
+                                <select id="sched-movie-id" required></select>
+                            </div>
+                            <div class="form-field">
+                                <label for="sched-auditorium-id">Phòng chiếu</label>
+                                <select id="sched-auditorium-id" required></select>
+                            </div>
+                            <div class="form-row-2">
+                                <div class="form-field">
+                                    <label for="sched-date">Ngày chiếu</label>
+                                    <input type="date" id="sched-date" required>
+                                    <span class="field-error">Chọn ngày chiếu hợp lệ.</span>
+                                </div>
+                                <div class="form-field">
+                                    <label for="sched-time">Giờ bắt đầu</label>
+                                    <input type="time" id="sched-time" required value="20:30">
+                                    <span class="field-error">Chọn giờ bắt đầu.</span>
+                                </div>
+                            </div>
+                            <div class="form-field">
+                                <label for="sched-base-price">Giá vé tiêu chuẩn cơ sở (₫)</label>
+                                <p class="field-hint">Ghế VIP tự cộng 20.000 ₫; ghế Đôi tự nhân 2,2 lần giá gốc.</p>
+                                <input type="number" id="sched-base-price" required min="10000" step="5000" value="95000" inputmode="numeric">
+                                <span class="field-error">Giá vé tối thiểu 10.000 ₫.</span>
+                            </div>
+                            <p id="sched-end-preview" class="info-callout">Giờ khóa phòng dự kiến sẽ hiển thị tại đây.</p>
+                            <button type="submit" class="btn btn-primary btn-block">Tạo suất chiếu</button>
+                        </form>
+                    </section>
+
+                    <section class="panel-card" aria-labelledby="all-showtimes-title">
+                        <h2 id="all-showtimes-title" class="card-title">Danh sách suất chiếu đang mở</h2>
+                        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="all-showtimes-title">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">ID</th>
+                                        <th scope="col">Phim</th>
+                                        <th scope="col">Phòng</th>
+                                        <th scope="col">Khung giờ</th>
+                                        <th scope="col" class="num">Giá gốc</th>
+                                        <th scope="col" class="num">Ghế</th>
+                                        <th scope="col" class="actions-col">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="showtimes-table-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Sub-tab B: Movie Catalog CRUD -->
+            <div id="sched-sub-movies" hidden>
+                <div class="split-40-60">
+                    <section class="panel-card" aria-labelledby="movie-form-heading">
+                        <h2 id="movie-form-heading" class="card-title">Thêm / Cập nhật phim</h2>
+                        <form id="save-movie-form" class="app-form" novalidate>
+                            <input type="hidden" id="movie-id-input" value="0">
+                            <div class="form-field">
+                                <label for="movie-title-input">Tên bộ phim</label>
+                                <input type="text" id="movie-title-input" required minlength="2" placeholder="Nhập tên phim...">
+                                <span class="field-error">Tên phim tối thiểu 2 ký tự.</span>
+                            </div>
+                            <div class="form-row-2">
+                                <div class="form-field">
+                                    <label for="movie-genre-input">Thể loại</label>
+                                    <input type="text" id="movie-genre-input" required placeholder="Hành động / Tâm lý">
+                                    <span class="field-error">Nhập thể loại phim.</span>
+                                </div>
+                                <div class="form-field">
+                                    <label for="movie-duration-input">Thời lượng (phút)</label>
+                                    <input type="number" id="movie-duration-input" required min="30" max="360" value="120" inputmode="numeric">
+                                    <span class="field-error">Từ 30 đến 360 phút.</span>
+                                </div>
+                            </div>
+                            <div class="form-row-3">
+                                <div class="form-field">
+                                    <label for="movie-rating-input">Phân loại tuổi</label>
+                                    <select id="movie-rating-input">
+                                        <option value="P">P · Phổ biến</option>
+                                        <option value="T13">T13</option>
+                                        <option value="T16" selected>T16</option>
+                                        <option value="T18">T18</option>
+                                    </select>
+                                </div>
+                                <div class="form-field">
+                                    <label for="movie-release-input">Ngày khởi chiếu</label>
+                                    <input type="date" id="movie-release-input" value="2026-06-01">
+                                </div>
+                                <div class="form-field">
+                                    <label for="movie-status-input">Trạng thái</label>
+                                    <select id="movie-status-input">
+                                        <option value="SHOWING">Đang chiếu</option>
+                                        <option value="COMING_SOON">Sắp chiếu</option>
+                                        <option value="ENDED">Ngừng chiếu</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-row-2">
+                                <div class="form-field">
+                                    <label for="movie-director-input">Đạo diễn</label>
+                                    <input type="text" id="movie-director-input" placeholder="Tên đạo diễn">
+                                </div>
+                                <div class="form-field">
+                                    <label for="movie-poster-input">Áp phích phim</label>
+                                    <select id="movie-poster-input">
+                                        <option value="/posters/default.svg">Mặc định CineHub</option>
+                                        <option value="/posters/diadao.svg">Địa Đạo</option>
+                                        <option value="/posters/latmat8.svg">Lật Mặt 8</option>
+                                        <option value="/posters/thamtukien.svg">Thám Tử Kiên</option>
+                                        <option value="/posters/doraemon.svg">Doraemon</option>
+                                        <option value="/posters/mi8.svg">Mission: Impossible 8</option>
+                                        <option value="/posters/thunderbolts.svg">Thunderbolts*</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-field">
+                                <label for="movie-cast-input">Diễn viên chính</label>
+                                <input type="text" id="movie-cast-input" placeholder="Danh sách diễn viên...">
+                            </div>
+                            <div class="form-field">
+                                <label for="movie-desc-input">Tóm tắt nội dung</label>
+                                <textarea id="movie-desc-input" rows="3" placeholder="Giới thiệu ngắn gọn nội dung phim..."></textarea>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" id="btn-save-movie">Lưu phim</button>
+                                <button type="button" class="btn btn-ghost" id="btn-reset-movie-form">Tạo phim mới</button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="panel-card" aria-labelledby="movie-catalog-table-title">
+                        <h2 id="movie-catalog-table-title" class="card-title">Danh sách phim trong kho</h2>
+                        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="movie-catalog-table-title">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Phim</th>
+                                        <th scope="col">Thể loại</th>
+                                        <th scope="col" class="num">Thời lượng</th>
+                                        <th scope="col">Trạng thái</th>
+                                        <th scope="col" class="actions-col">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="movies-admin-table-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 7: QUẢN LÝ F&B COMBO (STAFF & MANAGER) ==================== -->
+        <section id="view-combos" class="app-view" aria-labelledby="combos-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="combos-heading" class="view-title">Quản lý Bắp nước &amp; Combo F&amp;B</h1>
+                    <p class="view-subtitle">Cập nhật giá bán, tồn kho và trạng thái kinh doanh; combo đã có hóa đơn được bảo toàn lịch sử.</p>
+                </div>
+            </div>
+
+            <div class="split-40-60">
+                <section class="panel-card" aria-labelledby="combo-form-title">
+                    <h2 id="combo-form-title" class="card-title">Thêm / Sửa gói Combo</h2>
+                    <form id="save-combo-form" class="app-form" novalidate>
                         <input type="hidden" id="combo-id-input" value="0">
-                        <div class="row-2">
-                            <div class="field field-narrow">
-                                <label class="field-label" for="combo-code-input">Mã</label>
+                        <div class="form-row-2">
+                            <div class="form-field">
+                                <label for="combo-code-input">Mã Combo</label>
                                 <input type="text" id="combo-code-input" required placeholder="CB07">
-                                <span class="error-msg">Nhập mã combo.</span>
+                                <span class="field-error">Nhập mã combo (ví dụ CB07).</span>
                             </div>
-                            <div class="field">
-                                <label class="field-label" for="combo-name-input">Tên combo</label>
-                                <input type="text" id="combo-name-input" required placeholder="Bắp phô mai đôi">
-                                <span class="error-msg">Nhập tên combo.</span>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <label class="field-label" for="combo-items-input">Thành phần</label>
-                            <input type="text" id="combo-items-input" required>
-                            <span class="error-msg">Mô tả thành phần combo.</span>
-                        </div>
-                        <div class="row-2">
-                            <div class="field">
-                                <label class="field-label" for="combo-price-input">Giá bán (₫)</label>
-                                <input type="number" id="combo-price-input" required min="1000" step="1000" inputmode="numeric">
-                                <span class="error-msg">Đơn giá phải lớn hơn 0 ₫.</span>
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="combo-stock-input">Tồn kho</label>
-                                <input type="number" id="combo-stock-input" required min="0" inputmode="numeric">
-                                <span class="error-msg">Số lượng không hợp lệ.</span>
+                            <div class="form-field">
+                                <label for="combo-name-input">Tên Combo</label>
+                                <input type="text" id="combo-name-input" required minlength="2" placeholder="Combo Phô Mai Đôi">
+                                <span class="field-error">Nhập tên gói combo.</span>
                             </div>
                         </div>
-                        <div class="actions">
-                            <button type="submit" class="btn btn-signal" id="btn-save-combo">Lưu combo</button>
-                            <button type="button" id="btn-reset-combo-form" class="btn btn-quiet">Tạo combo mới</button>
+                        <div class="form-field">
+                            <label for="combo-items-input">Thành phần bao gồm</label>
+                            <input type="text" id="combo-items-input" required placeholder="1 Bắp Phô mai (XL) + 2 Nước ngọt (L)">
+                            <span class="field-error">Mô tả thành phần gói combo.</span>
+                        </div>
+                        <div class="form-field">
+                            <label for="combo-desc-input">Mô tả ngắn</label>
+                            <input type="text" id="combo-desc-input" placeholder="Gợi ý cho 2 người, tiết kiệm 20%">
+                        </div>
+                        <div class="form-row-2">
+                            <div class="form-field">
+                                <label for="combo-price-input">Giá bán (₫)</label>
+                                <input type="number" id="combo-price-input" required min="1000" step="1000" inputmode="numeric" placeholder="99000">
+                                <span class="field-error">Giá bán phải lớn hơn 0 ₫.</span>
+                            </div>
+                            <div class="form-field">
+                                <label for="combo-stock-input">Số lượng tồn kho</label>
+                                <input type="number" id="combo-stock-input" required min="0" inputmode="numeric" placeholder="50">
+                                <span class="field-error">Tồn kho không được âm.</span>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" id="btn-save-combo">Lưu Combo</button>
+                            <button type="button" class="btn btn-ghost" id="btn-reset-combo-form">Tạo mới</button>
                         </div>
                     </form>
                 </section>
 
-                <section class="panel" aria-labelledby="table-combos-title">
-                    <h2 id="table-combos-title" class="panel-h">Danh mục &amp; tồn kho</h2>
-                    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="table-combos-title">
-                        <table class="table">
+                <section class="panel-card" aria-labelledby="combos-table-title">
+                    <h2 id="combos-table-title" class="card-title">Danh mục &amp; Tồn kho F&amp;B</h2>
+                    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="combos-table-title">
+                        <table class="data-table">
                             <thead>
                                 <tr>
                                     <th scope="col">Mã</th>
-                                    <th scope="col">Combo</th>
-                                    <th scope="col" class="num">Giá</th>
-                                    <th scope="col" class="num">Tồn</th>
+                                    <th scope="col">Tên &amp; Thành phần</th>
+                                    <th scope="col" class="num">Đơn giá</th>
+                                    <th scope="col" class="num">Tồn kho</th>
                                     <th scope="col">Trạng thái</th>
-                                    <th scope="col"><span class="sr-only">Thao tác</span></th>
+                                    <th scope="col" class="actions-col">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody id="combos-table-body"></tbody>
@@ -438,143 +1077,331 @@
             </div>
         </section>
 
-        <!-- ============================== CSD05: SOÁT VÉ & DOANH THU ============================== -->
-        <section id="tab-checkin" class="tab-panel" role="tabpanel" aria-labelledby="heading-checkin" hidden>
-            <div class="page-head">
-                <h1 id="heading-checkin">Soát vé &amp; doanh thu <span class="code">CSD05 · BR04</span></h1>
-                <p class="lede">Quét hoặc nhập mã vé tại cửa phòng; hệ thống chặn vé giả, vé đã hủy và vé quét lần hai.</p>
-            </div>
-
-            <div class="gate-layout">
-                <section class="panel" aria-labelledby="gate-title">
-                    <h2 id="gate-title" class="panel-h">Cổng soát vé</h2>
-                    <form id="qr-checkin-form" class="validated-form gate-form" novalidate>
-                        <div class="field field-grow">
-                            <label class="field-label" for="qr-code-input">Mã vé hoặc chuỗi QR</label>
-                            <input type="text" id="qr-code-input" required placeholder="TKT-002-D04" autocomplete="off" spellcheck="false">
-                            <span class="error-msg">Nhập hoặc quét mã vé.</span>
-                        </div>
-                        <button type="submit" class="btn btn-signal">Soát vé</button>
-                    </form>
-                    <p class="meta">Thử nhanh:
-                        <button type="button" class="link-btn" data-sample-qr="TKT-002-D04">TKT-002-D04</button> chưa soát ·
-                        <button type="button" class="link-btn" data-sample-qr="TKT-001-C05">TKT-001-C05</button> đã soát
-                    </p>
-                    <div id="checkin-result-box" class="gate-result" aria-live="polite">
-                        <p class="gate-idle">Kết quả soát vé hiện ở đây.</p>
-                    </div>
-                </section>
-
-                <section class="kpi-board" aria-labelledby="kpi-title">
-                    <h2 id="kpi-title" class="board-title-light">Doanh thu đã thu</h2>
-                    <div class="kpis">
-                        <div class="kpi kpi-main">
-                            <span class="kpi-label">Tổng</span>
-                            <span class="flap flap-kpi" id="kpi-total-revenue">0 ₫</span>
-                            <span class="kpi-sub" id="kpi-channel-split">Online 0 ₫ · Quầy 0 ₫</span>
-                        </div>
-                        <div class="kpi">
-                            <span class="kpi-label">Vé</span>
-                            <span class="flap flap-kpi-sm" id="kpi-seat-revenue">0 ₫</span>
-                        </div>
-                        <div class="kpi">
-                            <span class="kpi-label">Bắp nước</span>
-                            <span class="flap flap-kpi-sm" id="kpi-combo-revenue">0 ₫</span>
-                        </div>
-                        <div class="kpi">
-                            <span class="kpi-label">Vé hiệu lực</span>
-                            <span class="flap flap-kpi-sm" id="kpi-tickets-count">0</span>
-                            <span class="kpi-sub" id="kpi-checkin-breakdown">Đã soát 0 · Đã hủy 0</span>
-                        </div>
-                    </div>
-                    <p class="kpi-locked" id="kpi-locked" hidden>Chỉ Quản lý rạp được xem doanh thu.</p>
-                </section>
-            </div>
-
-            <section class="panel" aria-labelledby="table-movie-rev-title">
-                <h2 id="table-movie-rev-title" class="panel-h">Doanh thu theo phim</h2>
-                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="table-movie-rev-title">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Phim</th>
-                                <th scope="col" class="num">Suất</th>
-                                <th scope="col" class="num">Vé</th>
-                                <th scope="col" class="num">Doanh thu vé <span class="th-note">không gồm combo, đã trừ vé hủy</span></th>
-                                <th scope="col" class="bar-col"><span class="sr-only">Tỷ trọng</span></th>
-                            </tr>
-                        </thead>
-                        <tbody id="movie-rev-table-body"></tbody>
-                    </table>
+        <!-- ==================== VIEW 8: QUẢN LÝ TÀI KHOẢN (MANAGER ONLY) ==================== -->
+        <section id="view-users" class="app-view" aria-labelledby="users-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="users-heading" class="view-title">Quản lý Tài khoản &amp; Phân quyền</h1>
+                    <p class="view-subtitle">Tạo tài khoản nhân viên, điều chỉnh vai trò RBAC, đặt lại mật khẩu hoặc khóa phiên truy cập.</p>
                 </div>
-            </section>
+                <button type="button" class="btn btn-primary" id="btn-open-create-user">+ Tạo tài khoản mới</button>
+            </div>
 
-            <section class="panel" aria-labelledby="table-tickets-title">
-                <h2 id="table-tickets-title" class="panel-h">Vé đã phát hành</h2>
-                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="table-tickets-title">
-                    <table class="table">
+            <section class="panel-card" aria-labelledby="users-table-title">
+                <div class="panel-card-head">
+                    <h2 id="users-table-title" class="card-title">Danh sách tài khoản hệ thống</h2>
+                    <search class="inline-search">
+                        <label class="sr-only" for="users-search-input">Tìm tài khoản</label>
+                        <input type="search" id="users-search-input" placeholder="Tìm tên đăng nhập, họ tên, email...">
+                        <select id="users-role-filter" aria-label="Lọc theo vai trò">
+                            <option value="ALL">Mọi vai trò</option>
+                            <option value="MANAGER">Quản lý rạp</option>
+                            <option value="STAFF">Nhân viên</option>
+                            <option value="CUSTOMER">Khách hàng</option>
+                        </select>
+                    </search>
+                </div>
+                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="users-table-title">
+                    <table class="data-table">
                         <thead>
                             <tr>
-                                <th scope="col">Mã vé</th>
-                                <th scope="col">Khách</th>
-                                <th scope="col">Phim · phòng · giờ</th>
-                                <th scope="col">Ghế</th>
-                                <th scope="col" class="num">Giá</th>
+                                <th scope="col">Tài khoản</th>
+                                <th scope="col">Họ tên</th>
+                                <th scope="col">Email &amp; SĐT</th>
+                                <th scope="col">Vai trò</th>
                                 <th scope="col">Trạng thái</th>
-                                <th scope="col"><span class="sr-only">Thao tác</span></th>
+                                <th scope="col" class="actions-col">Thao tác</th>
                             </tr>
                         </thead>
-                        <tbody id="tickets-table-body"></tbody>
+                        <tbody id="users-table-body"></tbody>
                     </table>
                 </div>
             </section>
         </section>
+
+        <!-- ==================== VIEW 9: HỒ SƠ CÁ NHÂN (ALL LOGGED-IN ROLES) ==================== -->
+        <section id="view-profile" class="app-view" aria-labelledby="profile-heading" hidden>
+            <div class="view-header">
+                <div>
+                    <h1 id="profile-heading" class="view-title">Hồ sơ cá nhân &amp; Bảo mật</h1>
+                    <p class="view-subtitle">Quản lý thông tin liên hệ hiển thị trên vé và cập nhật mật khẩu đăng nhập.</p>
+                </div>
+            </div>
+
+            <div class="split-50-50">
+                <section class="panel-card" aria-labelledby="profile-info-title">
+                    <div class="profile-banner">
+                        <div class="profile-avatar-lg" id="profile-avatar-lg" aria-hidden="true">CH</div>
+                        <div>
+                            <h2 id="profile-info-title" class="card-title">Thông tin tài khoản</h2>
+                            <p class="muted-text" id="profile-meta-line">@username · Vai trò</p>
+                        </div>
+                    </div>
+                    <form id="profile-update-form" class="app-form" novalidate>
+                        <div class="form-field">
+                            <label for="prof-fullname">Họ và tên</label>
+                            <input type="text" id="prof-fullname" required minlength="2" autocomplete="name">
+                            <span class="field-error">Họ tên tối thiểu 2 ký tự.</span>
+                        </div>
+                        <div class="form-field">
+                            <label for="prof-email">Địa chỉ email</label>
+                            <input type="email" id="prof-email" required autocomplete="email">
+                            <span class="field-error">Địa chỉ email không hợp lệ.</span>
+                        </div>
+                        <div class="form-field">
+                            <label for="prof-phone">Số điện thoại</label>
+                            <input type="tel" id="prof-phone" required pattern="^0[0-9]{9,10}$" inputmode="numeric" autocomplete="tel">
+                            <span class="field-error">Số điện thoại gồm 10–11 chữ số, bắt đầu bằng 0.</span>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+                    </form>
+                </section>
+
+                <section class="panel-card" aria-labelledby="profile-security-title">
+                    <h2 id="profile-security-title" class="card-title">Đổi mật khẩu</h2>
+                    <p class="muted-text">Mật khẩu được mã hóa bằng PBKDF2-HMAC-SHA256. Khi đổi mật khẩu, các thiết bị khác sẽ tự động đăng xuất.</p>
+                    <form id="change-password-form" class="app-form" novalidate>
+                        <div class="form-field">
+                            <label for="pwd-current">Mật khẩu hiện tại</label>
+                            <div class="password-wrap">
+                                <input type="password" id="pwd-current" required autocomplete="current-password">
+                                <button type="button" class="toggle-pwd" data-toggle-pwd="pwd-current" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                            </div>
+                            <span class="field-error">Nhập mật khẩu hiện tại.</span>
+                        </div>
+                        <div class="form-field">
+                            <label for="pwd-new">Mật khẩu mới</label>
+                            <p class="field-hint">Tối thiểu 6 ký tự và khác mật khẩu hiện tại.</p>
+                            <div class="password-wrap">
+                                <input type="password" id="pwd-new" required minlength="6" autocomplete="new-password">
+                                <button type="button" class="toggle-pwd" data-toggle-pwd="pwd-new" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                            </div>
+                            <span class="field-error">Mật khẩu mới tối thiểu 6 ký tự.</span>
+                        </div>
+                        <div class="form-field">
+                            <label for="pwd-confirm">Xác nhận mật khẩu mới</label>
+                            <input type="password" id="pwd-confirm" required minlength="6" autocomplete="new-password">
+                            <span class="field-error">Xác nhận lại mật khẩu mới.</span>
+                        </div>
+                        <button type="submit" class="btn btn-secondary">Cập nhật mật khẩu</button>
+                    </form>
+                </section>
+            </div>
+        </section>
     </main>
 
-    <!-- Vé điện tử QR -->
-    <dialog id="ticket-modal" class="dialog dialog-wide" aria-labelledby="ticket-modal-title">
-        <div class="dialog-head">
-            <h2 id="ticket-modal-title">Vé điện tử</h2>
-            <button type="button" class="icon-btn" id="btn-close-ticket-modal" aria-label="Đóng">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
-            </button>
+    <!-- ======================== FOOTER ======================== -->
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <div class="footer-brand">
+                <span class="brand-mark brand-mark-sm" aria-hidden="true">CH</span>
+                <span><strong>CineHub Cinema</strong> · Hệ thống Đặt vé &amp; Vận hành Rạp chiếu phim</span>
+            </div>
+            <p class="footer-copy">Hỗ trợ khách hàng: 1900 6868 · support@cinehub.vn · Hà Nội</p>
         </div>
-        <div class="dialog-body" id="ticket-modal-content"></div>
-        <div class="dialog-foot">
-            <button type="button" class="btn btn-dark" id="btn-done-ticket-modal">Xong</button>
-        </div>
-    </dialog>
+    </footer>
 
-    <!-- Đăng nhập -->
-    <dialog id="login-modal" class="dialog" aria-labelledby="login-modal-title">
-        <div class="dialog-head">
-            <h2 id="login-modal-title">Đăng nhập</h2>
-            <button type="button" class="icon-btn" id="btn-close-login-modal" aria-label="Đóng">
+    <!-- ======================== NATIVE <dialog> MODALS ======================== -->
+
+    <!-- Auth Modal (Sign In & Sign Up) -->
+    <dialog id="auth-modal" class="app-dialog" aria-labelledby="auth-modal-title">
+        <div class="dialog-header">
+            <h2 id="auth-modal-title">Tài khoản CineHub</h2>
+            <button type="button" class="icon-close" data-close-dialog="auth-modal" aria-label="Đóng hộp thoại">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
             </button>
         </div>
-        <form id="login-dialog-form" class="validated-form dialog-body" novalidate>
-            <div class="field">
-                <label class="field-label" for="login-username-input">Tên đăng nhập</label>
-                <input type="text" id="login-username-input" required autocomplete="username">
-                <span class="error-msg">Nhập tên đăng nhập.</span>
+        <div class="dialog-tabs" role="tablist" aria-label="Chọn đăng nhập hoặc đăng ký">
+            <button type="button" class="dialog-tab is-active" id="auth-tab-login" data-auth-mode="login" role="tab" aria-selected="true">Đăng nhập</button>
+            <button type="button" class="dialog-tab" id="auth-tab-register" data-auth-mode="register" role="tab" aria-selected="false">Đăng ký thành viên</button>
+        </div>
+
+        <form id="login-dialog-form" class="app-form dialog-body" novalidate>
+            <p id="auth-context-notice" class="info-callout" hidden></p>
+            <div class="form-field">
+                <label for="login-username-input">Tên đăng nhập</label>
+                <input type="text" id="login-username-input" required autocomplete="username" placeholder="Nhập tên đăng nhập">
+                <span class="field-error">Vui lòng nhập tên đăng nhập.</span>
             </div>
-            <div class="field">
-                <label class="field-label" for="login-password-input">Mật khẩu</label>
-                <input type="password" id="login-password-input" required autocomplete="current-password">
-                <span class="error-msg">Nhập mật khẩu.</span>
+            <div class="form-field">
+                <label for="login-password-input">Mật khẩu</label>
+                <div class="password-wrap">
+                    <input type="password" id="login-password-input" required autocomplete="current-password" placeholder="Nhập mật khẩu">
+                    <button type="button" class="toggle-pwd" data-toggle-pwd="login-password-input" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                </div>
+                <span class="field-error">Vui lòng nhập mật khẩu.</span>
             </div>
-            <p class="meta">Tài khoản thử: <code>customer</code> / <code>khach123</code>, <code>staff</code> / <code>staff123</code>, <code>admin</code> / <code>admin123</code>, <code>locked_user</code> (bị khóa).</p>
-            <div class="dialog-foot">
-                <button type="button" class="btn btn-quiet" id="btn-cancel-login-modal">Hủy</button>
-                <button type="submit" class="btn btn-signal">Đăng nhập</button>
+            <p id="login-error-banner" class="form-alert" role="alert" hidden></p>
+            <div class="dialog-footer">
+                <button type="button" class="btn btn-ghost" data-close-dialog="auth-modal">Hủy</button>
+                <button type="submit" class="btn btn-primary">Đăng nhập</button>
+            </div>
+        </form>
+
+        <form id="register-dialog-form" class="app-form dialog-body" novalidate hidden>
+            <div class="form-field">
+                <label for="reg-fullname">Họ và tên</label>
+                <input type="text" id="reg-fullname" required minlength="2" autocomplete="name" placeholder="Nguyễn Minh Anh">
+                <span class="field-error">Nhập họ và tên tối thiểu 2 ký tự.</span>
+            </div>
+            <div class="form-row-2">
+                <div class="form-field">
+                    <label for="reg-username">Tên đăng nhập</label>
+                    <input type="text" id="reg-username" required pattern="^[a-zA-Z0-9._-]{3,30}$" autocomplete="username" placeholder="minhanh01">
+                    <span class="field-error">3–30 ký tự không dấu cách.</span>
+                </div>
+                <div class="form-field">
+                    <label for="reg-phone">Số điện thoại</label>
+                    <input type="tel" id="reg-phone" required pattern="^0[0-9]{9,10}$" inputmode="numeric" autocomplete="tel" placeholder="0912345678">
+                    <span class="field-error">10–11 chữ số, bắt đầu bằng 0.</span>
+                </div>
+            </div>
+            <div class="form-field">
+                <label for="reg-email">Địa chỉ email</label>
+                <input type="email" id="reg-email" required autocomplete="email" placeholder="email@example.com">
+                <span class="field-error">Nhập địa chỉ email hợp lệ.</span>
+            </div>
+            <div class="form-field">
+                <label for="reg-password">Mật khẩu</label>
+                <p class="field-hint">Tối thiểu 6 ký tự.</p>
+                <div class="password-wrap">
+                    <input type="password" id="reg-password" required minlength="6" autocomplete="new-password" placeholder="Tạo mật khẩu">
+                    <button type="button" class="toggle-pwd" data-toggle-pwd="reg-password" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                </div>
+                <span class="field-error">Mật khẩu tối thiểu 6 ký tự.</span>
+            </div>
+            <p id="register-error-banner" class="form-alert" role="alert" hidden></p>
+            <div class="dialog-footer">
+                <button type="button" class="btn btn-ghost" data-close-dialog="auth-modal">Hủy</button>
+                <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
             </div>
         </form>
     </dialog>
 
-    <footer class="footer">
-        <p>CineHub · Đồ án IT3180 Nhập môn Công nghệ Phần mềm · GVHD TS. Nguyễn Nhất Hải · Nhóm 3: Phạm Văn Quyết (202416331), Vũ Việt Tiến (202416362), Hà Sỹ Bách (202416129), Lê Anh Tuấn (202416639), Nguyễn Xuân Hồng Quân (202416321)</p>
-    </footer>
+    <!-- Movie Detail Modal -->
+    <dialog id="movie-detail-modal" class="app-dialog dialog-wide" aria-labelledby="movie-detail-title">
+        <div class="dialog-header">
+            <h2 id="movie-detail-title">Chi tiết phim</h2>
+            <button type="button" class="icon-close" data-close-dialog="movie-detail-modal" aria-label="Đóng">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+            </button>
+        </div>
+        <div class="dialog-body" id="movie-detail-body"></div>
+        <div class="dialog-footer">
+            <button type="button" class="btn btn-ghost" data-close-dialog="movie-detail-modal">Đóng</button>
+            <button type="button" class="btn btn-primary" id="btn-detail-book">Chọn suất &amp; Đặt vé</button>
+        </div>
+    </dialog>
+
+    <!-- Electronic Ticket QR Modal -->
+    <dialog id="ticket-modal" class="app-dialog dialog-wide" aria-labelledby="ticket-modal-title">
+        <div class="dialog-header">
+            <h2 id="ticket-modal-title">Vé điện tử QR</h2>
+            <button type="button" class="icon-close" data-close-dialog="ticket-modal" aria-label="Đóng">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+            </button>
+        </div>
+        <div class="dialog-body" id="ticket-modal-content"></div>
+        <div class="dialog-footer">
+            <button type="button" class="btn btn-secondary" id="btn-print-ticket">In vé</button>
+            <button type="button" class="btn btn-primary" data-close-dialog="ticket-modal">Hoàn tất</button>
+        </div>
+    </dialog>
+
+    <!-- User Management Create/Edit Modal (Manager) -->
+    <dialog id="user-modal" class="app-dialog" aria-labelledby="user-modal-title">
+        <div class="dialog-header">
+            <h2 id="user-modal-title">Tạo tài khoản mới</h2>
+            <button type="button" class="icon-close" data-close-dialog="user-modal" aria-label="Đóng">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+            </button>
+        </div>
+        <form id="user-modal-form" class="app-form dialog-body" novalidate>
+            <input type="hidden" id="um-user-id" value="0">
+            <div class="form-row-2">
+                <div class="form-field" id="um-username-group">
+                    <label for="um-username">Tên đăng nhập</label>
+                    <input type="text" id="um-username" required pattern="^[a-zA-Z0-9._-]{3,30}$" placeholder="nhanvien01">
+                    <span class="field-error">3–30 ký tự không dấu cách.</span>
+                </div>
+                <div class="form-field">
+                    <label for="um-role">Vai trò phân quyền</label>
+                    <select id="um-role">
+                        <option value="STAFF">Nhân viên (POS / Soát vé / F&amp;B)</option>
+                        <option value="MANAGER">Quản lý rạp (Toàn quyền)</option>
+                        <option value="CUSTOMER">Khách hàng thành viên</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-field">
+                <label for="um-fullname">Họ và tên</label>
+                <input type="text" id="um-fullname" required minlength="2" placeholder="Trần Minh Quân">
+                <span class="field-error">Nhập họ tên tối thiểu 2 ký tự.</span>
+            </div>
+            <div class="form-row-2">
+                <div class="form-field">
+                    <label for="um-email">Email</label>
+                    <input type="email" id="um-email" required placeholder="quan@cinehub.vn">
+                    <span class="field-error">Email không hợp lệ.</span>
+                </div>
+                <div class="form-field">
+                    <label for="um-phone">Số điện thoại</label>
+                    <input type="tel" id="um-phone" required pattern="^0[0-9]{9,10}$" inputmode="numeric" placeholder="0912345678">
+                    <span class="field-error">10–11 chữ số, bắt đầu bằng 0.</span>
+                </div>
+            </div>
+            <div class="form-field" id="um-password-group">
+                <label for="um-password">Mật khẩu ban đầu</label>
+                <input type="password" id="um-password" required minlength="6" placeholder="Tối thiểu 6 ký tự">
+                <span class="field-error">Tối thiểu 6 ký tự.</span>
+            </div>
+            <p id="um-error-banner" class="form-alert" role="alert" hidden></p>
+            <div class="dialog-footer">
+                <button type="button" class="btn btn-ghost" data-close-dialog="user-modal">Hủy</button>
+                <button type="submit" class="btn btn-primary" id="um-submit-btn">Lưu tài khoản</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Reset Password Modal (Manager) -->
+    <dialog id="reset-pwd-modal" class="app-dialog" aria-labelledby="reset-pwd-title">
+        <div class="dialog-header">
+            <h2 id="reset-pwd-title">Đặt lại mật khẩu</h2>
+            <button type="button" class="icon-close" data-close-dialog="reset-pwd-modal" aria-label="Đóng">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+            </button>
+        </div>
+        <form id="reset-pwd-form" class="app-form dialog-body" novalidate>
+            <input type="hidden" id="rp-user-id" value="0">
+            <p id="rp-target-desc" class="muted-text"></p>
+            <div class="form-field">
+                <label for="rp-new-password">Mật khẩu mới</label>
+                <input type="password" id="rp-new-password" required minlength="6" placeholder="Tối thiểu 6 ký tự">
+                <span class="field-error">Mật khẩu mới tối thiểu 6 ký tự.</span>
+            </div>
+            <div class="dialog-footer">
+                <button type="button" class="btn btn-ghost" data-close-dialog="reset-pwd-modal">Hủy</button>
+                <button type="submit" class="btn btn-primary">Xác nhận đặt lại</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Native Confirmation Dialog (Replaces window.confirm) -->
+    <dialog id="confirm-modal" class="app-dialog dialog-sm" aria-labelledby="confirm-modal-title">
+        <div class="dialog-header">
+            <h2 id="confirm-modal-title">Xác nhận thao tác</h2>
+            <button type="button" class="icon-close" data-close-dialog="confirm-modal" aria-label="Đóng">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+            </button>
+        </div>
+        <div class="dialog-body">
+            <p id="confirm-modal-message" class="confirm-text"></p>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn btn-ghost" id="btn-confirm-cancel">Hủy bỏ</button>
+            <button type="button" class="btn btn-danger" id="btn-confirm-ok">Xác nhận</button>
+        </div>
+    </dialog>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
     <script src="/js/app.js" defer></script>

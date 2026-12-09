@@ -24,7 +24,7 @@ public final class SessionManager {
 
     /** Một phiên đăng nhập: người dùng và thời điểm hoạt động gần nhất. */
     private static final class Entry {
-        private final User user;
+        private volatile User user;
         private volatile long lastAccessMillis;
 
         private Entry(User user) {
@@ -83,6 +83,52 @@ public final class SessionManager {
     public static void invalidateSession(String token) {
         if (token != null) {
             ACTIVE_SESSIONS.remove(token.trim());
+        }
+    }
+
+    /**
+     * Hủy toàn bộ phiên đăng nhập đang hoạt động của một người dùng
+     * (khi Quản lý khóa tài khoản, đặt lại mật khẩu hoặc thay đổi vai trò).
+     *
+     * @param userId Mã định danh người dùng
+     */
+    public static void invalidateSessionsByUserId(int userId) {
+        ACTIVE_SESSIONS.entrySet().removeIf(e -> e.getValue().user != null
+                && e.getValue().user.getUserId() == userId);
+    }
+
+    /**
+     * Hủy mọi phiên đăng nhập khác của cùng người dùng, chỉ giữ lại phiên hiện tại
+     * (khi người dùng tự đổi mật khẩu).
+     *
+     * @param userId    Mã định danh người dùng
+     * @param keepToken Mã phiên cần giữ lại
+     */
+    public static void invalidateOtherSessions(int userId, String keepToken) {
+        String safeKeep = keepToken == null ? "" : keepToken.trim();
+        ACTIVE_SESSIONS.entrySet().removeIf(e -> e.getValue().user != null
+                && e.getValue().user.getUserId() == userId
+                && !e.getKey().equals(safeKeep));
+    }
+
+    /**
+     * Đồng bộ thông tin mới nhất của người dùng vào các phiên đang hoạt động;
+     * nếu tài khoản bị khóa thì thu hồi toàn bộ phiên ngay lập tức.
+     *
+     * @param updatedUser Đối tượng người dùng vừa cập nhật
+     */
+    public static void updateUserInSessions(User updatedUser) {
+        if (updatedUser == null) {
+            return;
+        }
+        if ("LOCKED".equalsIgnoreCase(updatedUser.getStatus())) {
+            invalidateSessionsByUserId(updatedUser.getUserId());
+            return;
+        }
+        for (Entry entry : ACTIVE_SESSIONS.values()) {
+            if (entry.user != null && entry.user.getUserId() == updatedUser.getUserId()) {
+                entry.user = updatedUser;
+            }
         }
     }
 

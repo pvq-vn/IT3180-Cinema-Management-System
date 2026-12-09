@@ -91,6 +91,34 @@ public class BookingController extends BaseController implements HttpHandler {
                         + ",\"message\":\"" + JsonUtils.escape(res.getMessage()) + "\""
                         + ",\"lockedUntil\":\"" + JsonUtils.escape(res.getLockedUntil()) + "\"}";
                 sendJson(exchange, 200, json);
+            } else if (path.endsWith("/release") && "POST".equalsIgnoreCase(method)) {
+                User user = requireLogin(exchange);
+                if (user == null) {
+                    return;
+                }
+                Map<String, String> body = JsonUtils.parseFlatObject(readRequestBody(exchange));
+                int showtimeId = Integer.parseInt(body.getOrDefault("showtimeId", "0"));
+                List<Integer> seatIds = JsonUtils.parseIntList(body.get("seatIds"));
+                BookingService.BookingResult res =
+                        bookingService.releaseHeldSeats(showtimeId, seatIds, user.getUserId());
+                sendJson(exchange, 200, JsonUtils.statusResponse(res.isSuccess(), res.getCode(), res.getMessage()));
+            } else if (path.endsWith("/invoices") && "GET".equalsIgnoreCase(method)) {
+                User user = requireLogin(exchange);
+                if (user == null) {
+                    return;
+                }
+                List<Invoice> invoices = isStaffOrManager(user)
+                        ? bookingService.getInvoices(null)
+                        : bookingService.getInvoices(user.getUserId());
+                StringBuilder sb = new StringBuilder("[");
+                for (int i = 0; i < invoices.size(); i++) {
+                    if (i > 0) {
+                        sb.append(",");
+                    }
+                    sb.append(invoiceToJson(invoices.get(i)));
+                }
+                sb.append("]");
+                sendJson(exchange, 200, sb.toString());
             } else if (path.endsWith("/checkout") && "POST".equalsIgnoreCase(method)) {
                 User user = requireLogin(exchange);
                 if (user == null) {
@@ -233,6 +261,24 @@ public class BookingController extends BaseController implements HttpHandler {
                 + ",\"ticketPrice\":" + t.getTicketPrice()
                 + ",\"ticketStatus\":\"" + JsonUtils.escape(t.getTicketStatus()) + "\""
                 + ",\"checkedInAt\":\"" + JsonUtils.escape(t.getCheckedInAt()) + "\"}";
+    }
+
+    private String invoiceToJson(Invoice inv) {
+        return "{\"invoiceId\":" + inv.getInvoiceId()
+                + ",\"invoiceCode\":\"" + JsonUtils.escape(inv.getInvoiceCode()) + "\""
+                + ",\"customerName\":\"" + JsonUtils.escape(inv.getCustomerName()) + "\""
+                + ",\"customerPhone\":\"" + JsonUtils.escape(inv.getCustomerPhone()) + "\""
+                + ",\"movieTitle\":\"" + JsonUtils.escape(inv.getMovieTitle()) + "\""
+                + ",\"auditoriumName\":\"" + JsonUtils.escape(inv.getAuditoriumName()) + "\""
+                + ",\"startTime\":\"" + JsonUtils.escape(inv.getStartTime()) + "\""
+                + ",\"bookingChannel\":\"" + JsonUtils.escape(inv.getBookingChannel()) + "\""
+                + ",\"paymentMethod\":\"" + JsonUtils.escape(inv.getPaymentMethod()) + "\""
+                + ",\"seatTotal\":" + inv.getSeatTotal()
+                + ",\"comboTotal\":" + inv.getComboTotal()
+                + ",\"totalAmount\":" + inv.getTotalAmount()
+                + ",\"comboSummary\":\"" + JsonUtils.escape(inv.getComboSummary()) + "\""
+                + ",\"paymentStatus\":\"" + JsonUtils.escape(inv.getPaymentStatus()) + "\""
+                + ",\"createdAt\":\"" + JsonUtils.escape(inv.getCreatedAt()) + "\"}";
     }
 }
 

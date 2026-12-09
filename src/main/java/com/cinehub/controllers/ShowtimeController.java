@@ -47,6 +47,14 @@ public class ShowtimeController extends BaseController implements HttpHandler {
                     return;
                 }
                 Map<String, String> body = JsonUtils.parseFlatObject(readRequestBody(exchange));
+                String action = body.getOrDefault("action", "create");
+                if ("cancel".equalsIgnoreCase(action)) {
+                    int showtimeId = Integer.parseInt(body.getOrDefault("showtimeId", "0"));
+                    ShowtimeService.ScheduleResult cancelRes = showtimeService.cancelShowtime(showtimeId);
+                    sendJson(exchange, 200, JsonUtils.statusResponse(
+                            cancelRes.isSuccess(), cancelRes.getCode(), cancelRes.getMessage()));
+                    return;
+                }
                 int movieId = Integer.parseInt(body.getOrDefault("movieId", "0"));
                 int auditoriumId = Integer.parseInt(body.getOrDefault("auditoriumId", "0"));
                 String startTime = body.get("startTime");

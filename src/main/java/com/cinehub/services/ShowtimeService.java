@@ -325,5 +325,78 @@ public class ShowtimeService {
         }
         return trimmed;
     }
+
+    /**
+     * Hủy một suất chiếu đang mở lịch nếu chưa có vé hiệu lực nào được bán.
+     * Giải phóng toàn bộ ghế đang giữ tạm (nếu có) và đánh dấu suất chiếu sang trạng thái CANCELLED.
+     *
+     * @param showtimeId Mã suất chiếu cần hủy
+     * @return Đối tượng {@link ScheduleResult}
+     */
+    public ScheduleResult cancelShowtime(int showtimeId) {
+        synchronized (SCHEDULE_LOCK) {
+            if (showtimeId <= 0) {
+                return new ScheduleResult(false, "INVALID_INPUT", "Mã suất chiếu không hợp lệ.", null);
+            }
+            try (Connection conn = DatabaseConnection.getConnection()) {
+                String currentStatus = null;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT status FROM showtimes WHERE showtime_id = ?")) {
+                    ps.setInt(1, showtimeId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            currentStatus = rs.getString("status");
+                        }
+                    }
+                }
+                if (currentStatus == null) {
+                    return new ScheduleResult(false, "SHOWTIME_NOT_FOUND",
+                            "Không tìm thấy suất chiếu #" + showtimeId + ".", null);
+                }
+                if ("CANCELLED".equalsIgnoreCase(currentStatus)) {
+                    return new ScheduleResult(false, "ALREADY_CANCELLED",
+                            "Suất chiếu #" + showtimeId + " đã được hủy trước đó.", null);
+                }
+                int activeTickets = 0;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT COUNT(*) FROM tickets WHERE showtime_id = ? AND ticket_status <> 'CANCELLED'")) {
+                    ps.setInt(1, showtimeId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            activeTickets = rs.getInt(1);
+                        }
+                    }
+                }
+                if (activeTickets > 0) {
+                    return new ScheduleResult(false, "HAS_ACTIVE_TICKETS",
+                            "Không thể hủy suất chiếu #" + showtimeId + " vì đang có " + activeTickets
+                            + " vé hiệu lực. Hãy hủy vé trước khi hủy suất chiếu.", null);
+                }
+                conn.setAutoCommit(false);
+                try {
+                    try (PreparedStatement ps1 = conn.prepareStatement(
+                            "UPDATE showtimes SET status = 'CANCELLED' WHERE showtime_id = ?");
+                         PreparedStatement ps2 = conn.prepareStatement(
+                            "UPDATE showtime_seats SET status = 'AVAILABLE', held_by_user_id = NULL, "
+                            + "locked_until = NULL WHERE showtime_id = ? AND status = 'HELD'")) {
+                        ps1.setInt(1, showtimeId);
+                        ps1.executeUpdate();
+                        ps2.setInt(1, showtimeId);
+                        ps2.executeUpdate();
+                    }
+                    conn.commit();
+                    return new ScheduleResult(true, "CANCELLED",
+                            "Đã hủy suất chiếu #" + showtimeId + " thành công.", null);
+                } catch (SQLException ex) {
+                    conn.rollback();
+                    throw ex;
+                } finally {
+                    conn.setAutoCommit(true);
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("Lỗi hủy suất chiếu: " + ex.getMessage(), ex);
+            }
+        }
+    }
 }
 

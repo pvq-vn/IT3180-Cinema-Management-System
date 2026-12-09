@@ -25,7 +25,8 @@ public class AuthController extends BaseController implements HttpHandler {
                 + ",\"fullName\":\"" + JsonUtils.escape(u.getFullName()) + "\""
                 + ",\"email\":\"" + JsonUtils.escape(u.getEmail()) + "\""
                 + ",\"phone\":\"" + JsonUtils.escape(u.getPhone()) + "\""
-                + ",\"role\":\"" + JsonUtils.escape(u.getRole()) + "\"}";
+                + ",\"role\":\"" + JsonUtils.escape(u.getRole()) + "\""
+                + ",\"status\":\"" + JsonUtils.escape(u.getStatus()) + "\"}";
     }
 
     @Override
@@ -50,13 +51,72 @@ public class AuthController extends BaseController implements HttpHandler {
                         + ",\"token\":\"" + JsonUtils.escape(res.getSessionToken()) + "\""
                         + ",\"user\":" + userToJson(res.getUser()) + "}";
                 sendJson(exchange, 200, json);
+            } else if (path.endsWith("/register") && "POST".equalsIgnoreCase(method)) {
+                Map<String, String> body = JsonUtils.parseFlatObject(readRequestBody(exchange));
+                AuthService.AuthResult res = authService.registerCustomer(
+                        body.get("username"),
+                        body.get("password"),
+                        body.get("fullName"),
+                        body.get("email"),
+                        body.get("phone")
+                );
+                if (!res.isSuccess()) {
+                    sendJson(exchange, 200, JsonUtils.statusResponse(false, res.getStatusCode(), res.getMessage()));
+                    return;
+                }
+                String json = "{\"success\":true"
+                        + ",\"code\":\"" + JsonUtils.escape(res.getStatusCode()) + "\""
+                        + ",\"message\":\"" + JsonUtils.escape(res.getMessage()) + "\""
+                        + ",\"token\":\"" + JsonUtils.escape(res.getSessionToken()) + "\""
+                        + ",\"user\":" + userToJson(res.getUser()) + "}";
+                sendJson(exchange, 200, json);
             } else if (path.endsWith("/me") && "GET".equalsIgnoreCase(method)) {
                 // Kiểm tra mã phiên còn hiệu lực (trình duyệt gọi khi tải lại trang)
                 User user = requireLogin(exchange);
                 if (user == null) {
                     return;
                 }
-                sendJson(exchange, 200, "{\"success\":true,\"user\":" + userToJson(user) + "}");
+                User fresh = authService.findById(user.getUserId());
+                if (fresh == null || "LOCKED".equalsIgnoreCase(fresh.getStatus())) {
+                    SessionManager.invalidateSessionsByUserId(user.getUserId());
+                    sendError(exchange, 401, "ACCOUNT_LOCKED",
+                            "Tài khoản của bạn đã bị khóa hoặc không còn tồn tại.");
+                    return;
+                }
+                SessionManager.updateUserInSessions(fresh);
+                sendJson(exchange, 200, "{\"success\":true,\"user\":" + userToJson(fresh) + "}");
+            } else if (path.endsWith("/profile") && "POST".equalsIgnoreCase(method)) {
+                User user = requireLogin(exchange);
+                if (user == null) {
+                    return;
+                }
+                Map<String, String> body = JsonUtils.parseFlatObject(readRequestBody(exchange));
+                AuthService.AuthResult res = authService.updateProfile(
+                        user.getUserId(),
+                        body.get("fullName"),
+                        body.get("email"),
+                        body.get("phone")
+                );
+                if (!res.isSuccess()) {
+                    sendJson(exchange, 200, JsonUtils.statusResponse(false, res.getStatusCode(), res.getMessage()));
+                    return;
+                }
+                sendJson(exchange, 200, "{\"success\":true,\"code\":\"" + JsonUtils.escape(res.getStatusCode())
+                        + "\",\"message\":\"" + JsonUtils.escape(res.getMessage())
+                        + "\",\"user\":" + userToJson(res.getUser()) + "}");
+            } else if (path.endsWith("/change-password") && "POST".equalsIgnoreCase(method)) {
+                User user = requireLogin(exchange);
+                if (user == null) {
+                    return;
+                }
+                Map<String, String> body = JsonUtils.parseFlatObject(readRequestBody(exchange));
+                AuthService.AuthResult res = authService.changePassword(
+                        user.getUserId(),
+                        body.get("currentPassword"),
+                        body.get("newPassword"),
+                        extractToken(exchange)
+                );
+                sendJson(exchange, 200, JsonUtils.statusResponse(res.isSuccess(), res.getStatusCode(), res.getMessage()));
             } else if (path.endsWith("/logout") && "POST".equalsIgnoreCase(method)) {
                 String token = extractToken(exchange);
                 if (token == null) {

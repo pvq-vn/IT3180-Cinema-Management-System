@@ -1,0 +1,426 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+%% Official HUST Beamer Theme — Red Brand Identity for SoICT (IT3180)
+\usetheme[
+  color=red,
+  font=arial,
+  titlefont=same,
+  footerlogo=mark,
+  bar=thin,
+  titlepage=cover,
+  sectionpage=panel,
+  numbering=fraction,
+  progressbar=on,
+  lang=vi,
+  dateaddress=on,
+  address={Hà Nội},
+  logolayout=4b,
+  unit={TRƯỜNG CÔNG NGHỆ THÔNG TIN\newline VÀ TRUYỀN THÔNG},
+  framebg=on,
+  footermeta=on
+]{HUST}
+
+%% Disable minted & optional nicematrix/derivative math extras for fast, portable compilation
+\def\hustmintedmode{off}
+\def\hustnomathextra{}
+\input{hust-setup}
+
+%% Bind genuine Windows Arial & Consolas explicitly so Vietnamese italics & monospace never fall back to Arial Narrow
+\setsansfont{arial.ttf}[
+  Path = C:/Windows/Fonts/,
+  BoldFont = arialbd.ttf,
+  ItalicFont = ariali.ttf,
+  BoldItalicFont = arialbi.ttf,
+  Ligatures = TeX
+]
+\setmainfont{arial.ttf}[
+  Path = C:/Windows/Fonts/,
+  BoldFont = arialbd.ttf,
+  ItalicFont = ariali.ttf,
+  BoldItalicFont = arialbi.ttf,
+  Ligatures = TeX
+]
+\setmonofont{consola.ttf}[
+  Path = C:/Windows/Fonts/,
+  BoldFont = consolab.ttf,
+  ItalicFont = consolai.ttf,
+  Scale = 0.88
+]
+
+\graphicspath{{assets/}{figures/}}
+
+\title[CineHub CMS — Đồ án IT3180]{Hệ thống Website Quản lý và Đặt vé Rạp chiếu phim (CineHub CMS)}
+\subtitle{Đồ án IT3180 — Nhập môn Công nghệ Phần mềm · Kiến trúc Web MVC Java 21 · CSDL 3NF 10 bảng · Baseline v2.0}
+\author[Nhóm 3 — CineHub (SoICT, HUST)]{Nhóm 3: Phạm Văn Quyết · Vũ Việt Tiến · Hà Sỹ Bách · Lê Anh Tuấn · Nguyễn Xuân Hồng Quân\\[3pt]{\scriptsize Giảng viên hướng dẫn: \textbf{TS. Nguyễn Nhất Hải}}}
+\institute{}
+\date{Học kỳ 2025.2 — Năm 2026}
+
+\begin{document}
+
+%% =========================================================================
+%% 1. TITLE SLIDE
+%% =========================================================================
+\begin{frame}[plain,noframenumbering]
+  \titlepage
+\end{frame}
+
+%% =========================================================================
+%% 2. OUTLINE
+%% =========================================================================
+\begin{frame}[noprogressbar]{Nội dung trình bày}{Lộ trình báo cáo đồ án IT3180 — Nhóm 3 (CineHub)}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \tableofcontents[sections={1-3},hideallsubsections]
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \tableofcontents[sections={4-6},hideallsubsections]
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% =========================================================================
+%% SECTION 1: TỔNG QUAN, PHẠM VI & KẾ HOẠCH DỰ ÁN
+%% =========================================================================
+\section[1. Tổng quan]{Tổng quan, Phạm vi \& Kế hoạch Dự án}
+
+\begin{frame}{Đặt vấn đề \& Giải pháp CineHub CMS v2.0}{Giải quyết bài toán vận hành thực tế cho rạp chiếu phim}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{4 Thách thức vận hành cốt lõi}
+        \footnotesize
+        \begin{itemize}\setlength{\itemsep}{3.5pt}
+          \item \textbf{Xung đột bán trùng ghế (R01):} Nhiều khách đặt trực tuyến cùng lúc hoặc trùng với quầy POS.
+          \item \textbf{Chồng lấn lịch chiếu (BR01):} Xếp suất liên tiếp quên cộng 15 phút dọn vệ sinh phòng.
+          \item \textbf{Gian lận soát vé (BR04):} Quét lại ảnh QR đã dùng hoặc sử dụng vé sai ngày chiếu.
+          \item \textbf{Phân mảnh giao diện \& số liệu:} Cần tách biệt rõ không gian Khách hàng, Nhân viên và Quản lý.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.49\textwidth}
+      \begin{exampleblock}{Giải pháp CineHub CMS v2.0}
+        \footnotesize
+        \begin{itemize}\setlength{\itemsep}{3.5pt}
+          \item \textbf{4 Không gian phân vai RBAC:} Khách vãng lai, Khách hàng (đặt vé \& ví QR), Nhân viên (POS, Soát QR, F\&B) và Quản lý (KPI, Lịch chiếu, Nhân sự).
+          \item \textbf{Web MVC thuần Java 21:} Độc lập, khởi chạy 1 chạm (\texttt{run-demo.bat}), CSDL 10 bảng chuẩn 3NF.
+          \item \textbf{Bảo mật hiện đại:} PBKDF2-HMAC-SHA256 (120.000 vòng), Token 256-bit, thu hồi phiên tức thì.
+          \item \textbf{Kiểm chứng toàn diện:} \textbf{52/52} ca kiểm thử tự động (100\%) + kiểm thử E2E trên cả 4 vai trò.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Phân rã Sản phẩm (WBS) \& Ước lượng Nỗ lực (UCP)}{6 phân hệ chức năng và ước lượng chuẩn IT3180}
+  \begin{columns}[c]
+    \begin{column}{0.61\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.68\textheight,keepaspectratio]{01_wbs_product.png}
+      \par\scriptsize\textit{Hình 1: Sơ đồ Phân rã Công việc theo Định hướng Sản phẩm (WBS).}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \scriptsize
+      \textbf{Ước lượng Điểm Use Case (UCP):}
+      \vskip 0.4em
+      \renewcommand{\arraystretch}{1.25}
+      \begin{tabular}{lr}
+        \toprule
+        \textbf{Chỉ số} & \textbf{Giá trị} \\
+        \midrule
+        UAW (4 Tác nhân GUI $\times 3$) & 12,00 \\
+        UUCW (3S + 5A + 3C = 11 UC) & 110,00 \\
+        UUCP = UAW + UUCW & 122,00 \\
+        TCF ($TF = 38{,}0$) & 0,98 \\
+        EF ($EF_{\text{sum}} = 16{,}0$) & 0,92 \\
+        \midrule
+        \textbf{UCP hiệu chỉnh} & \textbf{110,00} \\
+        \textbf{Nỗ lực ($PF = 12$h/UCP)} & \textbf{1.320 giờ} \\
+        \bottomrule
+      \end{tabular}
+      \vskip 0.6em
+      \textbf{Đội ngũ Nhóm 3 (5 thành viên):}\\
+      Trung bình $\approx 26{,}4$ giờ/tuần/người trong 10 tuần (4 Sprint Agile Scrum).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Lộ trình 4 Sprint (Gantt) \& Quản lý Cấu hình (SCM)}{Kiểm soát tiến độ theo Đường Găng và Quy trình 3 vùng IEEE 828}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{02_gantt_sprint.png}
+      \par\scriptsize\textit{Biểu đồ Gantt 10 tuần (M1--M6) \& Đường Găng.}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{03_scm_workflow.png}
+      \par\scriptsize\textit{Kiến trúc SCM 3 vùng, CCB \& Git Flow (\texttt{main/develop/feature}).}
+    \end{column}
+  \end{columns}
+  \vskip 0.5em
+  \scriptsize
+  \textbf{Phân công quản trị:} PM/CCB Chair (\textit{Phạm Văn Quyết}) · PO/BA (\textit{Vũ Việt Tiến}) · Architect/SCM (\textit{Hà Sỹ Bách}) · UI/UX (\textit{Lê Anh Tuấn}) · QA/Auditor (\textit{Nguyễn Xuân Hồng Quân}).
+\end{frame}
+
+%% =========================================================================
+%% SECTION 2: PHÂN TÍCH & ĐẶC TẢ YÊU CẦU (SRS)
+%% =========================================================================
+\section[2. Phân tích SRS]{Phân tích \& Đặc tả Yêu cầu (SRS)}
+
+\begin{frame}{Quy trình Nghiệp vụ Tổng thể (Swimlane Activity)}{Chu trình vận hành khép kín giữa 4 đối tượng trong rạp chiếu phim}
+  \centering
+  \includegraphics[width=0.94\textwidth,height=0.73\textheight,keepaspectratio]{04_business_swimlane.png}
+\end{frame}
+
+\begin{frame}{Biểu đồ Ca sử dụng Tổng quát (Use Case Diagram)}{4 Tác nhân kế thừa vai trò và 11 Ca sử dụng chuẩn UML}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.74\textheight,keepaspectratio]{06_uc_overall.png}
+\end{frame}
+
+\begin{frame}{5 Quy tắc Nghiệp vụ (BR01--BR05) \& Kiểm soát Rủi ro}{Bảo đảm tính đúng đắn nghiệp vụ và toàn vẹn tài chính}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.28}
+  \begin{tabularx}{\textwidth}{>{\bfseries}l l X}
+    \toprule
+    Mã & Quy tắc / Rủi ro & Cơ chế thực thi trong mã nguồn CineHub \\
+    \midrule
+    BR01 & Chống chồng lấn lịch chiếu (+15p) & \texttt{ShowtimeService} khóa \texttt{SCHEDULE\_LOCK}, tự tính \texttt{end = start + dur + 15p}, chặn mọi suất giao nhau (\texttt{SCHEDULE\_CONFLICT}). \\
+    BR02 & Tách ghế vật lý \& ghế suất chiếu & Bảng \texttt{seats} cố định (Thường/VIP/Đôi); \texttt{showtime\_seats} quản lý trạng thái \texttt{AVAILABLE $\to$ HELD $\to$ BOOKED}. \\
+    BR03 / R01 & Giữ ghế 5p \& Chống đặt trùng & Tối đa 8 ghế/đơn; khóa \texttt{SEAT\_LOCK\_MONITOR} + JDBC Transaction + \texttt{UNIQUE(showtime\_id, seat\_id)} + tự nhả ghế quá hạn. \\
+    BR04 & Vé QR, Soát vé \& Hủy vé & Soát 1 lần đúng ngày chiếu (\texttt{WRONG\_DAY}, \texttt{ALREADY\_CHECKED\_IN}); hủy trước giờ chiếu; hủy hết vé hoàn cả tiền \& kho combo. \\
+    BR05 & Đa hình giá vé \& Bất biến thu & \texttt{STD = base}, \texttt{VIP = base + 20k}, \texttt{COUPLE = 2.2$\times$base}. Luôn giữ \texttt{Online + POS = Tổng} và \texttt{Vé + Combo = Tổng}. \\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+%% =========================================================================
+%% SECTION 3: THIẾT KẾ KIẾN TRÚC, CSDL & CHI TIẾT LỚP (SDD)
+%% =========================================================================
+\section[3. Thiết kế SDD]{Thiết kế Kiến trúc, CSDL \& Chi tiết Lớp (SDD)}
+
+\begin{frame}{Kiến trúc Phần mềm Web MVC (UML Package Diagram)}{Phân tầng tách bạch 5 gói theo chuẩn mã nguồn Java 21}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.74\textheight,keepaspectratio]{11_architecture_mvc.png}
+\end{frame}
+
+\begin{frame}{Biểu đồ Tuần tự — Đặt vé Trực tuyến (BR03, BR05 \& R01)}{Điều phối giữ ghế tạm 5 phút, xử lý xung đột và thanh toán nguyên tử}
+  \centering
+  \includegraphics[width=0.94\textwidth,height=0.74\textheight,keepaspectratio]{13_seq_online_booking.png}
+\end{frame}
+
+\begin{frame}{Lược đồ Cơ sở Dữ liệu Quan hệ mức Logic (10 Bảng 3NF)}{Tách biệt ghế vật lý/suất chiếu và lưu ảnh chụp giá bảo toàn lịch sử}
+  \centering
+  \includegraphics[width=0.96\textwidth,height=0.75\textheight,keepaspectratio]{16_db_logical_3nf.png}
+\end{frame}
+
+\begin{frame}{Thiết kế Lớp Chi tiết \& Tái cấu trúc Mã nguồn (Chương 8)}{Áp dụng Đa hình (\texttt{SeatPricingPolicy}) và Null Object (\texttt{NullComboOrderItem})}
+  \centering
+  \includegraphics[width=0.94\textwidth,height=0.74\textheight,keepaspectratio]{17_class_detailed.png}
+\end{frame}
+
+%% =========================================================================
+%% SECTION 4: TÁI THIẾT KẾ GIAO DIỆN & DEMO HỆ THỐNG
+%% =========================================================================
+\section[4. UI/UX \& Demo]{Thiết kế Giao diện \& Demo Hệ thống}
+
+\begin{frame}{Thiết kế Giao diện Phân vai RBAC (Dark Cinema v2.0)}{Tách riêng Trang Đặt vé và quy trình 3 bước độc lập cho cả Online \& POS}
+  \begin{columns}[c]
+    \begin{column}{0.57\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.69\textheight,keepaspectratio]{18_ui_navigation_wireframe.png}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \begin{block}{Nâng cấp trọng tâm từ v1.0 $\to$ v2.0}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{3pt}
+          \item \textbf{Gỡ bỏ chi tiết demo:} Bỏ nút đăng nhập sẵn mật khẩu, mã môn học (\texttt{CSD01--05}, \texttt{BR01}) và nút giả lập lỗi.
+          \item \textbf{Tách trang Đặt vé riêng:} Bấm Đặt vé chuyển sang \texttt{\#booking/<id>} độc lập khỏi Trang chủ, kèm View Transitions \& nút Back.
+          \item \textbf{3 bước tách bạch (Online \& POS):} B1 Suất \& Ghế $\to$ B2 Bắp nước F\&B riêng $\to$ B3 Thanh toán Radio riêng + cột Tóm tắt cố định.
+          \item \textbf{Chuẩn Web hiện đại:} 7 áp phích SVG, hộp thoại gốc \texttt{<dialog>}, \texttt{:user-invalid}, bảng \texttt{@container}, phân vai RBAC rõ ràng.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Demo Khách hàng: Trang Đặt vé riêng 3 bước tách biệt}{Chuyển sang trang \#booking độc lập, tách rõ Chọn ghế, Bắp nước và Thanh toán}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{02_booking_seatmap.png}
+      \par\scriptsize\textbf{Bước 1: Suất \& Sơ đồ ghế}\\Trang riêng \texttt{\#booking}, 3 hạng ghế \& tóm tắt cố định.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{02b_booking_combos.png}
+      \par\scriptsize\textbf{Bước 2: Bắp nước F\&B riêng}\\Lưới thẻ Combo độc lập + giữ ghế 5p (\texttt{BR03}).
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{02c_booking_payment.png}
+      \par\scriptsize\textbf{Bước 3: Thanh toán riêng}\\Đối soát đơn, 3 thẻ Radio \& nút đúng tổng tiền.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Demo Nhân viên Rạp: Quầy POS 3 bước tách biệt}{Tách rõ Chọn ghế, Bắp nước tại quầy và Thu ngân tự tính tiền thối lại}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{06_staff_pos.png}
+      \par\scriptsize\textbf{POS Bước 1: Suất \& Ghế}\\Chọn ghế trống trực tiếp, có nút bỏ qua F\&B nhanh.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{06b_staff_pos_combos.png}
+      \par\scriptsize\textbf{POS Bước 2: Bắp nước riêng}\\Lưới Combo tại quầy, cập nhật tồn kho thời gian thực.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{06c_staff_pos_payment.png}
+      \par\scriptsize\textbf{POS Bước 3: Thu ngân riêng}\\3 thẻ Radio thu tiền, mệnh giá nhanh \& tự tính tiền thối.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Demo Cổng Phim, Vé Điện tử QR \& Cổng Soát vé (BR04)}{Trải nghiệm khép kín từ tra cứu phim đến xác thực mã QR tại cửa phòng chiếu}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{01_guest_home.png}
+      \par\scriptsize\textbf{1. Trang chủ Phim (Guest)}\\Hero Spotlight, tìm kiếm \& 7 áp phích SVG.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{04_customer_qr_ticket.png}
+      \par\scriptsize\textbf{2. Vé điện tử QR \& Ví vé}\\Phát hành QR tức thì sau thanh toán, lưu Ví vé.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{07_staff_gate_checkin.png}
+      \par\scriptsize\textbf{3. Cổng soát vé QR (Staff)}\\Xác thực \texttt{HỢP LỆ}, chặn vé trùng \& sai ngày chiếu.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Demo Quản lý Rạp: Doanh thu, Lịch chiếu BR01 \& Phân quyền}{Điều hành toàn diện doanh thu, phòng chiếu và nhân sự rạp}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{08_manager_dashboard.png}
+      \par\scriptsize\textbf{1. Dashboard KPI \& Hóa đơn}\\Doanh thu phim, kênh Online/POS \& sổ hóa đơn.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{09_manager_schedule.png}
+      \par\scriptsize\textbf{2. Timeline \& Lịch BR01}\\Hiển thị 15p dọn phòng, bộ chọn ngày giờ \& hủy suất.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{10_manager_users.png}
+      \par\scriptsize\textbf{3. Quản lý Tài khoản RBAC}\\Tạo NV, đổi vai trò, đặt lại MK \& khóa thu hồi phiên.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% =========================================================================
+%% SECTION 5: KIỂM THỬ & ĐẢM BẢO CHẤT LƯỢNG (V&V)
+%% =========================================================================
+\section[5. Kiểm thử V\&V]{Kiểm thử \& Đảm bảo Chất lượng (V\&V)}
+
+\begin{frame}{Kiểm thử Hộp trắng theo Đồ thị Luồng Điều khiển (CFG)}{Phủ 100\% đường cơ sở cho Xác thực ($V=5$) và Lập lịch BR01 ($V=6$)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{19_cfg_auth.png}
+      \par\scriptsize\textit{\texttt{AuthService.authenticate()} — 5/5 đường cơ sở PASS.}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{20_cfg_showtime.png}
+      \par\scriptsize\textit{\texttt{ShowtimeService.createShowtime()} — 6/6 đường cơ sở PASS.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Kết quả Kiểm thử Tự động (52/52 PASS) \& Đa luồng R01}{Kiểm chứng đồng thời, phân quyền HTTP 401/403, PBKDF2 và E2E trình duyệt}
+  \begin{columns}[c]
+    \begin{column}{0.51\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.67\textheight,keepaspectratio]{21_cfg_holdseats.png}
+      \par\scriptsize\textit{\texttt{BookingService.holdSeats()} ($V=6$) \& Đa luồng R01.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \scriptsize
+      \textbf{Tổng hợp \texttt{CineHubTestRunner} (Java 21):}
+      \vskip 0.3em
+      \setlength{\tabcolsep}{4pt}
+      \renewcommand{\arraystretch}{1.20}
+      \begin{tabular}{lrrr}
+        \toprule
+        \textbf{Cụm kiểm thử} & \textbf{Tổng} & \textbf{Đạt} & \textbf{Tỷ lệ} \\
+        \midrule
+        1. Hộp trắng CFG Auth ($V=5$) & 5 & 5 & 100\% \\
+        2. Hộp trắng CFG BR01 ($V=6$) & 6 & 6 & 100\% \\
+        3. Đa hình BR05, Hold \& Checkout & 7 & 7 & 100\% \\
+        4. Bảng quyết định Soát QR \& Hủy & 4 & 4 & 100\% \\
+        5. Đa luồng R01 (\texttt{CountDownLatch}) & 1 & 1 & 100\% \\
+        6. Phân quyền RBAC HTTP (18089) & 10 & 10 & 100\% \\
+        7. Hồi quy nghiệp vụ \& PBKDF2 & 10 & 10 & 100\% \\
+        8. Đăng ký, User, Hủy giữ/suất, SVG & 9 & 9 & 100\% \\
+        \midrule
+        \textbf{TỔNG CỘNG} & \textbf{52} & \textbf{52} & \textbf{100\%} \\
+        \bottomrule
+      \end{tabular}
+      \vskip 0.5em
+      \textbf{E2E Trình duyệt (1440$\times$920):} 0 lỗi JS Console, 100\% áp phích SVG tải thành công trên cả 4 vai trò.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% =========================================================================
+%% SECTION 6: KẾT LUẬN & HƯỚNG PHÁT TRIỂN
+%% =========================================================================
+\section[6. Kết luận]{Kết luận \& Hướng Phát triển}
+
+\begin{frame}{Kết luận, Hạn chế \& Định hướng Mở rộng}{Tổng kết giá trị đạt được của đồ án IT3180 — Nhóm 3}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{exampleblock}{Kết quả đạt được}
+        \footnotesize
+        \begin{itemize}\setlength{\itemsep}{3.5pt}
+          \item Hoàn thiện sản phẩm \textbf{CineHub CMS v2.0} có thể bàn giao sử dụng thực tế cho 4 vai trò người dùng.
+          \item Giao diện \textbf{Dark Cinema} thẩm mỹ, khoa học, tuân thủ chuẩn Web hiện đại (\texttt{<dialog>}, \texttt{@container}, WAI-ARIA).
+          \item Bảo đảm triệt để 5 quy tắc nghiệp vụ \textbf{BR01--BR05}, chống trùng ghế \textbf{R01} và mã hóa \textbf{PBKDF2-HMAC-SHA256}.
+          \item Đồng bộ 100\% mã nguồn, \textbf{52/52} ca kiểm thử, 6 tài liệu quy trình, Báo cáo tổng hợp và 21 sơ đồ chuẩn IT3180.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Hạn chế \& Hướng phát triển}
+        \footnotesize
+        \begin{itemize}\setlength{\itemsep}{3.5pt}
+          \item \textbf{Cơ sở dữ liệu:} Chuyển từ H2 nhúng sang MySQL Server tập trung kèm HikariCP connection pool cho nhiều cụm rạp.
+          \item \textbf{Thanh toán thực tế:} Tích hợp Webhook VietQR / VNPAY / MoMo và gửi vé điện tử tự động qua Email/Zalo OA.
+          \item \textbf{Tối ưu kinh doanh:} Bổ sung hạng thành viên tích điểm, mã giảm giá khung giờ vàng và xuất báo cáo Excel/PDF định kỳ.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% =========================================================================
+%% ENDING DARK SLIDE
+%% =========================================================================
+\begin{hustdarkframe}
+  \centering
+  \vspace*{0.18\paperheight}
+  {\Huge\bfseries\color{white} CẢM ƠN QUÝ THẦY CÔ\\VÀ CÁC BẠN ĐÃ LẮNG NGHE!\par}
+  \vspace{1.2em}
+  {\large\color{HUSTYellow}\bfseries Q \& A — THẢO LUẬN VÀ DEMO TRỰC TIẾP\par}
+  \vspace{1.0em}
+  {\small\color{white!85} Nhóm 3 (CineHub Team) · IT3180 — Trường CNTT\&TT, Đại học Bách khoa Hà Nội\par}
+\end{hustdarkframe}
+
+\end{document}

@@ -128,8 +128,14 @@ public class MovieService {
                     }
                 }
             } else {
-                String updateSql = "UPDATE movies SET title = ?, genre = ?, duration_minutes = ?, age_rating = ?, "
-                        + "director = ?, cast_list = ?, description = ?, release_date = ?, status = ? WHERE movie_id = ?";
+                boolean hasPoster = !PasswordUtils.isBlank(movie.getPosterUrl());
+                String updateSql = hasPoster
+                        ? "UPDATE movies SET title = ?, genre = ?, duration_minutes = ?, age_rating = ?, "
+                        + "director = ?, cast_list = ?, description = ?, release_date = ?, status = ?, "
+                        + "poster_url = ? WHERE movie_id = ?"
+                        : "UPDATE movies SET title = ?, genre = ?, duration_minutes = ?, age_rating = ?, "
+                        + "director = ?, cast_list = ?, description = ?, release_date = ?, status = ? "
+                        + "WHERE movie_id = ?";
                 try (PreparedStatement ps = conn.prepareStatement(updateSql)) {
                     ps.setString(1, movie.getTitle().trim());
                     ps.setString(2, genre);
@@ -140,7 +146,12 @@ public class MovieService {
                     ps.setString(7, movie.getDescription() == null ? "" : movie.getDescription().trim());
                     ps.setString(8, releaseDate);
                     ps.setString(9, status);
-                    ps.setInt(10, movie.getMovieId());
+                    if (hasPoster) {
+                        ps.setString(10, movie.getPosterUrl().trim());
+                        ps.setInt(11, movie.getMovieId());
+                    } else {
+                        ps.setInt(10, movie.getMovieId());
+                    }
                     ps.executeUpdate();
                 }
             }
