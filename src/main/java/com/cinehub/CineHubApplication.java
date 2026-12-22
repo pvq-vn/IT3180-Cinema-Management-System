@@ -66,7 +66,7 @@ public class CineHubApplication {
         try (Connection conn = DatabaseConnection.getConnection()) {
             System.out.println("======================================================================");
             System.out.println("  CINEHUB CMS - HỆ THỐNG WEBSITE QUẢN LÝ & ĐẶT VÉ RẠP CHIẾU PHIM");
-            System.out.println("  Học phần: IT3180 - Nhập môn Công nghệ Phần mềm (Nhóm 3 - HUST)");
+            System.out.println("  Học phần: IT3180 - Nhập môn Công nghệ Phần mềm (Nhóm 9 - HUST)");
             System.out.println("  Giảng viên hướng dẫn: TS. Nguyễn Nhất Hải");
             System.out.println("======================================================================");
             System.out.println("[DB] Đã khởi tạo thành công CSDL quan hệ (10 bảng + dữ liệu mẫu).");

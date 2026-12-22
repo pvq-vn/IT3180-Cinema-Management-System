@@ -3,7 +3,7 @@
 - **Học phần:** IT3180 — Nhập môn Công nghệ Phần mềm (Trường CNTT&TT — Đại học Bách khoa Hà Nội)
 - **Học kỳ:** 2025.2 (Năm học 2025–2026)
 - **Giảng viên hướng dẫn:** TS. Nguyễn Nhất Hải
-- **Nhóm thực hiện:** Nhóm 3 (CineHub Team)
+- **Nhóm thực hiện:** Nhóm 9 (CineHub Team)
 - **Kho lưu trữ GitHub:** <https://github.com/pvq-vn/IT3180-Cinema-Management-System>
 
 | STT | Họ và tên | MSSV | Vai trò dự án (Scrum & SCM) | Phân hệ phụ trách |
@@ -93,5 +93,5 @@ Hồ sơ tài liệu v2.0 và bài thuyết trình thống nhất với mã ngu�
 - `docs/SRS_Document.docx` — Đặc tả Yêu cầu Phần mềm v2.0 (Swimlane, FDD, 11 Use Case, 5 Business Rules `BR01–BR05`, ISO/IEC 25010).
 - `docs/SDD_Document.docx` — Tài liệu Thiết kế Phần mềm v2.0 (Kiến trúc Web MVC, ECB, Sequence Diagrams, Chen ERD, CSDL 10 bảng 3NF, Detailed Class Diagram & Refactoring, Thiết kế UI/UX).
 - `docs/TestPlan.docx` & `docs/TestReport.docx` — Kế hoạch & Báo cáo Kiểm thử v2.0 (CFG Hộp trắng, Bảng quyết định Hộp đen, Đa luồng `R01`, RBAC HTTP, kết quả **52/52 PASS**).
-- `docs/BaoCao_IT3180_CineHub_Group3_v2.0.docx` — Báo cáo tổng hợp 7 phần (gồm 21 sơ đồ UML và các ảnh chụp giao diện thực tế).
+- `docs/BaoCao_IT3180_CineHub_Group9_v2.0.docx` — Báo cáo tổng hợp 7 phần (gồm 21 sơ đồ UML và các ảnh chụp giao diện thực tế).
 - `docs/CineHub_IT3180_Defense_Slides.pdf` & `docs/slides/CineHub_IT3180_Defense_Slides.tex` — Slide thuyết trình bảo vệ đồ án theo định dạng **HUST Beamer Theme**.

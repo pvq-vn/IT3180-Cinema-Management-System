@@ -1,6 +1,6 @@
 -- =============================================================================
 -- CINEHUB CINEMA MANAGEMENT & TICKET BOOKING SYSTEM (CMS)
--- Học phần: IT3180 - Nhập môn Công nghệ phần mềm (Nhóm 3 - CineHub)
+-- Học phần: IT3180 - Nhập môn Công nghệ phần mềm (Nhóm 9 - CineHub)
 -- Tập tin: config/seed_data.sql (Dữ liệu mẫu khởi tạo hệ thống rạp chiếu phim)
 -- =============================================================================
 

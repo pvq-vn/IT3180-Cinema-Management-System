@@ -1,6 +1,6 @@
 # CHANGELOG - Hệ thống Quản lý và Đặt vé Rạp chiếu phim CineHub (CMS)
 
-Mọi thay đổi quan trọng của mã nguồn và tài liệu cấu hình trong dự án **IT3180 - Nhóm 3 (CineHub)** đều được ghi nhận tại tập tin này theo chuẩn Quản lý Cấu hình Phần mềm (IEEE Std 828 / SCM).
+Mọi thay đổi quan trọng của mã nguồn và tài liệu cấu hình trong dự án **IT3180 - Nhóm 9 (CineHub)** đều được ghi nhận tại tập tin này theo chuẩn Quản lý Cấu hình Phần mềm (IEEE Std 828 / SCM).
 
 ## [v2.0.1] - 2026-12-22
 ### Changed
