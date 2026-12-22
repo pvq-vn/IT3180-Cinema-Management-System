@@ -14,3 +14,9 @@ config/db.properties
 # Thư mục biên dịch của run-demo.bat và dữ liệu H2 dạng file
 /out/
 /data/
+
+# Tệp CSDL H2 tạm, nhật ký và cấu hình IDE
+*.mv.db
+*.trace.db
+*.log
+*.iml

@@ -12,11 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lớp dịch vụ quản lý danh mục Phim chiếu rạp (Phân hệ CSD03).
+ * Lớp dịch vụ quản lý danh mục Phim chiếu rạp (UC09 - Quản lý Phim và Lịch chiếu).
  * Cung cấp các chức năng tra cứu, lọc, thêm mới, cập nhật và ngừng chiếu phim.
  *
  * @author Vũ Việt Tiến (202416362)
- * @version 1.0
+ * @version 2.0
  */
 public class MovieService {
 
@@ -103,12 +103,14 @@ public class MovieService {
         String genre = PasswordUtils.isBlank(movie.getGenre()) ? "Hành động / Tâm lý" : movie.getGenre().trim();
         String ageRating = PasswordUtils.isBlank(movie.getAgeRating()) ? "T13" : movie.getAgeRating().trim();
         String status = PasswordUtils.isBlank(movie.getStatus()) ? "SHOWING" : movie.getStatus().trim();
-        String releaseDate = PasswordUtils.isBlank(movie.getReleaseDate()) ? "2026-05-20" : movie.getReleaseDate().trim();
+        String releaseDate = PasswordUtils.isBlank(movie.getReleaseDate())
+                ? "2026-05-20" : movie.getReleaseDate().trim();
 
         try (Connection conn = DatabaseConnection.getConnection()) {
             if (movie.getMovieId() <= 0) {
                 String insertSql = "INSERT INTO movies (title, genre, duration_minutes, age_rating, director, "
-                        + "cast_list, description, poster_url, release_date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                        + "cast_list, description, poster_url, release_date, status) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
                 try (PreparedStatement ps = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setString(1, movie.getTitle().trim());
                     ps.setString(2, genre);
@@ -117,7 +119,8 @@ public class MovieService {
                     ps.setString(5, movie.getDirector() == null ? "Đang cập nhật" : movie.getDirector().trim());
                     ps.setString(6, movie.getCastList() == null ? "Đang cập nhật" : movie.getCastList().trim());
                     ps.setString(7, movie.getDescription() == null ? "" : movie.getDescription().trim());
-                    ps.setString(8, movie.getPosterUrl() == null ? "/posters/default.svg" : movie.getPosterUrl().trim());
+                    ps.setString(8, movie.getPosterUrl() == null
+                            ? "/posters/default.svg" : movie.getPosterUrl().trim());
                     ps.setString(9, releaseDate);
                     ps.setString(10, status);
                     ps.executeUpdate();
@@ -185,7 +188,8 @@ public class MovieService {
                     ps.setInt(1, movieId);
                     ps.executeUpdate();
                 }
-                return "Phim đã có " + showtimeCount + " suất chiếu nên được chuyển sang trạng thái Ngừng chiếu (ENDED).";
+                return "Phim đã có " + showtimeCount
+                        + " suất chiếu nên được chuyển sang trạng thái Ngừng chiếu (ENDED).";
             } else {
                 try (PreparedStatement ps = conn.prepareStatement(
                         "DELETE FROM movies WHERE movie_id = ?")) {

@@ -13,10 +13,10 @@ import java.util.Map;
 
 /**
  * Bộ điều khiển xử lý các yêu cầu Quản lý Danh mục Phim và Phòng chiếu (/api/movies, /api/auditoriums).
- * Thuộc Phân hệ CSD03.
+ * Thuộc UC09 - Quản lý Phim và Lịch chiếu.
  *
  * @author Vũ Việt Tiến (202416362)
- * @version 1.0
+ * @version 2.0
  */
 public class MovieController extends BaseController implements HttpHandler {
 

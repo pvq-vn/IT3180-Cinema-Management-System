@@ -17,12 +17,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lớp dịch vụ quản lý Lịch chiếu phim (Phân hệ CSD03) và thực thi Quy tắc nghiệp vụ BR01:
+ * Lớp dịch vụ quản lý Lịch chiếu phim (UC09) và thực thi Quy tắc nghiệp vụ BR01:
  * Chống chồng lấn thời gian chiếu trong cùng một phòng chiếu (đã cộng 15 phút vệ sinh phòng).
  *
  * @author Vũ Việt Tiến (202416362)
  * @author Hà Sỹ Bách (202416129)
- * @version 1.0
+ * @version 2.0
  */
 public class ShowtimeService {
 
@@ -52,6 +52,15 @@ public class ShowtimeService {
         private final String message;
         private final Showtime showtime;
 
+        /**
+         * Khởi tạo kết quả lập hoặc hủy lịch chiếu.
+         *
+         * @param success  Trạng thái thành công hay thất bại
+         * @param code     Mã kết quả (CREATED, INVALID_INPUT, INVALID_DATETIME, MOVIE_UNAVAILABLE,
+         *                 AUDITORIUM_UNAVAILABLE, SCHEDULE_CONFLICT, CANCELLED, HAS_ACTIVE_TICKETS, ...)
+         * @param message  Thông báo tiếng Việt
+         * @param showtime Suất chiếu vừa tạo (null nếu thất bại hoặc là thao tác hủy)
+         */
         public ScheduleResult(boolean success, String code, String message, Showtime showtime) {
             this.success = success;
             this.code = code;
@@ -89,7 +98,8 @@ public class ShowtimeService {
                 "SELECT st.showtime_id, st.movie_id, m.title AS movie_title, m.duration_minutes, m.age_rating, "
                 + "st.auditorium_id, a.name AS auditorium_name, a.room_type, a.total_seats, "
                 + "st.start_time, st.end_time, st.base_price, st.status, "
-                + "(SELECT COUNT(*) FROM showtime_seats ss WHERE ss.showtime_id = st.showtime_id AND ss.status = 'AVAILABLE') AS available_seats "
+                + "(SELECT COUNT(*) FROM showtime_seats ss "
+                + "WHERE ss.showtime_id = st.showtime_id AND ss.status = 'AVAILABLE') AS available_seats "
                 + "FROM showtimes st "
                 + "JOIN movies m ON st.movie_id = m.movie_id "
                 + "JOIN auditoriums a ON st.auditorium_id = a.auditorium_id "
@@ -140,7 +150,7 @@ public class ShowtimeService {
      * Thiết kế luồng điều khiển tường minh phục vụ Kiểm thử Hộp trắng (CFG V(G) = 6):
      * - Node 1: Kiểm tra basePrice <= 0 hoặc startTimeStr rỗng
      * - Node 2: Trả về lỗi INVALID_INPUT
-     * - Node 3: Phân tích chuỗi thời gian bắt đầu startTimeStr
+     * - Node 3: Phân tích chuỗi thời gian bắt đầu startTimeStr; sai định dạng trả về lỗi INVALID_DATETIME
      * - Node 4: Truy vấn thông tin Phim (Movie) và kiểm tra tồn tại / trạng thái khác ENDED
      * - Node 5: Trả về lỗi MOVIE_UNAVAILABLE
      * - Node 6: Truy vấn thông tin Phòng chiếu (Auditorium) và kiểm tra trạng thái ACTIVE
@@ -257,7 +267,8 @@ public class ShowtimeService {
             conn.setAutoCommit(false);
             try {
                 int newShowtimeId;
-                String insertSt = "INSERT INTO showtimes (movie_id, auditorium_id, start_time, end_time, base_price, status) "
+                String insertSt = "INSERT INTO showtimes "
+                        + "(movie_id, auditorium_id, start_time, end_time, base_price, status) "
                         + "VALUES (?, ?, ?, ?, ?, 'SCHEDULED')";
                 try (PreparedStatement ps = conn.prepareStatement(insertSt, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setInt(1, movieId);
@@ -272,8 +283,10 @@ public class ShowtimeService {
                     }
                 }
 
-                String selectSeats = "SELECT seat_id, seat_type FROM seats WHERE auditorium_id = ? AND is_active = TRUE";
-                String insertSS = "INSERT INTO showtime_seats (showtime_id, seat_id, status, final_price) VALUES (?, ?, 'AVAILABLE', ?)";
+                String selectSeats = "SELECT seat_id, seat_type FROM seats "
+                        + "WHERE auditorium_id = ? AND is_active = TRUE";
+                String insertSS = "INSERT INTO showtime_seats (showtime_id, seat_id, status, final_price) "
+                        + "VALUES (?, ?, 'AVAILABLE', ?)";
                 int seatCount = 0;
                 try (PreparedStatement psSeats = conn.prepareStatement(selectSeats);
                      PreparedStatement psSS = conn.prepareStatement(insertSS)) {

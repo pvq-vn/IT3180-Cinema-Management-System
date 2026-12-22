@@ -14,7 +14,7 @@ import java.util.Map;
  * Thực thi Quy tắc nghiệp vụ BR01 chống chồng lấn thời gian chiếu trong cùng phòng.
  *
  * @author Vũ Việt Tiến (202416362)
- * @version 1.0
+ * @version 2.0
  */
 public class ShowtimeController extends BaseController implements HttpHandler {
 

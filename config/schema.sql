@@ -1,6 +1,6 @@
 -- =============================================================================
 -- CINEHUB CINEMA MANAGEMENT & TICKET BOOKING SYSTEM (CMS)
--- Học phần: IT3180 - Nhập môn Công nghệ phần mềm (Nhóm 3 - CineHub)
+-- Học phần: IT3180 - Nhập môn Công nghệ phần mềm (Nhóm 9 - CineHub)
 -- Giảng viên hướng dẫn: TS. Nguyễn Nhất Hải
 -- Tập tin: config/schema.sql (DDL khởi tạo 10 bảng cơ sở dữ liệu quan hệ)
 -- Thiết kế theo 3NF, trừ một số cột lưu "ảnh chụp" (snapshot) có chủ đích để giữ đúng lịch sử giao dịch:

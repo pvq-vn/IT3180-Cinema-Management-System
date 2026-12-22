@@ -2,7 +2,7 @@
 chcp 65001 >nul
 echo ============================================================================
 echo   CINEHUB CMS - HỆ THỐNG WEBSITE QUẢN LÝ VA ĐẶT VÉ RẠP CHIẾU PHIM (IT3180)
-echo   Nhóm 3 (HUST) - Giảng viên hướng dẫn: TS. Nguyễn Nhất Hải
+echo   Nhóm 9 (HUST) - Giảng viên hướng dẫn: TS. Nguyễn Nhất Hải
 echo ============================================================================
 
 set H2_JAR=%USERPROFILE%\.m2\repository\com\h2database\h2\1.4.200\h2-1.4.200.jar
