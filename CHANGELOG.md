@@ -3,7 +3,7 @@
 Mọi thay đổi quan trọng của mã nguồn và tài liệu cấu hình trong dự án **IT3180 - Nhóm 3 (CineHub)** đều được ghi nhận tại tập tin này theo chuẩn Quản lý Cấu hình Phần mềm (IEEE Std 828 / SCM).
 
 ## [v1.3.0] - 2026-11-14
-### Fixed (theo `Documentation_Improved/AUDIT_REPORT.md`)
+### Fixed (theo kết quả rà soát mã nguồn nội bộ)
 - **F-02** Hủy vé trừ tiền vé khỏi hóa đơn; hủy hết vé của hóa đơn thì hóa đơn chuyển `REFUNDED`, hoàn cả combo và trả lại tồn kho combo. Báo cáo doanh thu phản ánh đúng số đã thu.
 - **F-03** Thanh toán Online bắt buộc ghế đang được giữ bởi chính người mua (BR03); POS vẫn bán thẳng ghế trống. Giới hạn 8 ghế áp dụng cả khi thanh toán. Giao diện tự giữ/gia hạn ghế ngay trước khi thanh toán.
 - **F-04** Chỉ chấp nhận kênh `ONLINE`/`POS` và phương thức thanh toán đúng kênh, nên Online + POS luôn bằng tổng doanh thu.
@@ -37,7 +37,6 @@ Mọi thay đổi quan trọng của mã nguồn và tài liệu cấu hình tro
 
 ### Added
 - API `GET /api/auth/me` và ca kiểm thử `TC_RBAC_10` (tổng 33 ca).
-- `PRODUCT.md` (mô tả sản phẩm cho các lần thiết kế sau).
 
 ## [v1.1.0] - 2026-11-14
 ### Security
