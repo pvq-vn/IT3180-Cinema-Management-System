@@ -1,7 +1,7 @@
 # CineHub CMS — Hệ thống Website Quản lý và Đặt vé Rạp chiếu phim (v2.0)
 
 - **Học phần:** IT3180 — Nhập môn Công nghệ Phần mềm (Trường CNTT&TT — Đại học Bách khoa Hà Nội)
-- **Học kỳ:** 2025.2 (Năm học 2025–2026)
+- **Học kỳ:** 2026.1 (Năm học 2026–2027)
 - **Giảng viên hướng dẫn:** TS. Nguyễn Nhất Hải
 - **Nhóm thực hiện:** Nhóm 9 (CineHub Team)
 - **Kho lưu trữ GitHub:** <https://github.com/pvq-vn/IT3180-Cinema-Management-System>

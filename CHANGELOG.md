@@ -8,6 +8,7 @@ Mọi thay đổi quan trọng của mã nguồn và tài liệu cấu hình tro
 - Ngắt các dòng vượt 120 ký tự theo `config/checkstyle.xml`; giá trị chuỗi SQL và thông báo không đổi.
 - `README.md`: cập nhật phân công phụ trách và mô tả hồ sơ tài liệu `docs/`.
 - `.gitignore`: bổ sung tệp CSDL H2 tạm (`*.mv.db`, `*.trace.db`), `*.log`, `*.iml`.
+- Tài liệu: đổi số hiệu nhóm thành Nhóm 9; thống nhất Học kỳ 2026.1 (Năm học 2026–2027) và mốc phiên bản tài liệu (v1.0: 13/11/2026, v1.5: 14/11/2026) theo lịch sử commit trong README, `docs/*.docx` và mã nguồn slide LaTeX; dời ngày các Sprint Baseline v0.1.0–v1.0.0 cho khớp.
 
 ## [v2.0.0] - 2026-12-09 (Baseline chính thức)
 ### Added
@@ -67,24 +68,24 @@ Mọi thay đổi quan trọng của mã nguồn và tài liệu cấu hình tro
 ### Added
 - 9 ca kiểm thử RBAC qua HTTP (`TC_RBAC_01` – `TC_RBAC_09`) trong `CineHubTestRunner` (tổng 32 ca).
 
-## [v1.0.0] - 2026-05-25 (Sprint 4 Baseline - Release)
+## [v1.0.0] - 2026-11-13 (Sprint 4 Baseline - Release)
 ### Added
 - Hoàn thiện phân hệ **CSD05**: Soát vé điện tử bằng mã QR (`checkInTicket`) và Bảng điều khiển Thống kê báo cáo doanh thu (`ReportService`, `ReportController`).
 - Hoàn thiện bộ kiểm thử tự động Hộp trắng (CFG Basis Path) và Hộp đen (Decision Table) cùng kiểm thử đồng thời đa luồng (`CineHubTestRunner`).
 - Đóng gói Baseline toàn bộ 6 tài liệu trong `01-ManagedArea`: `ScopeDocument.docx`, `ProjectPlan.docx`, `SRS_Document.docx`, `SDD_Document.docx`, `TestPlan.docx`, `TestReport.docx`.
 
-## [v0.3.0] - 2026-05-10 (Sprint 3 Baseline)
+## [v0.3.0] - 2026-11-11 (Sprint 3 Baseline)
 ### Added
 - Hoàn thiện phân hệ **CSD01** (Đặt vé trực tuyến & Giữ ghế tạm thời 5 phút theo **BR02, BR03**) và **CSD02** (Bán vé trực tiếp tại quầy POS).
 - Áp dụng kỹ thuật Tái cấu trúc mã nguồn (Refactoring - Chương 8): Đa hình hóa chính sách tính giá ghế (`SeatPricingPolicy`: `StandardSeatPricing`, `VipSeatPricing`, `CoupleSeatPricing`) và Null Object `NullComboOrderItem` theo **BR05** (đính chính v1.3.0: bản trước ghi nhầm tên `NullComboSelection`).
 - Bổ sung cơ chế khóa đồng bộ giao dịch (`synchronized` + JDBC Transaction) xử lý triệt để rủi ro **R01** (2 người đặt trùng 1 ghế tại cùng thời điểm).
 
-## [v0.2.0] - 2026-04-20 (Sprint 2 Baseline)
+## [v0.2.0] - 2026-11-09 (Sprint 2 Baseline)
 ### Added
 - Hoàn thiện phân hệ **CSD03**: Quản lý Phim, Phòng chiếu, Sơ đồ ghế vật lý 3 hạng (Standard, VIP, Couple) và Lập lịch chiếu kiểm tra chống chồng lấn thời gian có cộng 15 phút dọn vệ sinh (**BR01**).
 - Hoàn thiện phân hệ **CSD04**: Quản lý Danh mục Đồ ăn, Thức uống & Combo F&B kèm cơ chế khóa mềm trạng thái ngừng kinh doanh (`DISCONTINUED`).
 
-## [v0.1.0] - 2026-03-30 (Sprint 1 Baseline)
+## [v0.1.0] - 2026-11-07 (Sprint 1 Baseline)
 ### Added
 - Khởi tạo kiến trúc khung ứng dụng Web MVC (`models`, `views`, `controllers`, `services`, `utils`).
 - Thiết kế CSDL quan hệ 10 bảng (đính chính v1.3.0: bản trước ghi nhầm 9 bảng) (`config/schema.sql`, `config/seed_data.sql`).
