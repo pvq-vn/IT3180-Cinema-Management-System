@@ -14,10 +14,10 @@ import java.util.regex.Pattern;
 /**
  * Lớp dịch vụ xử lý nghiệp vụ Xác thực đăng nhập và Phân quyền người dùng (AuthService).
  * Cấu trúc luồng điều khiển của phương thức {@link #authenticate(String, String)} được thiết kế
- * tường minh phục vụ Kiểm thử Hộp trắng (Control Flow Graph - CFG) trong Chương 9 (IT3180).
+ * tường minh phục vụ Kiểm thử Hộp trắng theo Đồ thị luồng điều khiển (Control Flow Graph - CFG).
  *
  * @author Vũ Việt Tiến (202416362)
- * @version 1.0
+ * @version 2.0
  */
 public class AuthService {
 
@@ -85,7 +85,7 @@ public class AuthService {
      * - Node 5: Trả về lỗi USER_NOT_FOUND
      * - Node 6: Kiểm tra trạng thái tài khoản có bị khóa (LOCKED) hay không
      * - Node 7: Trả về lỗi ACCOUNT_LOCKED
-     * - Node 8: Kiểm tra chuỗi băm mật khẩu SHA-256 có khớp hay không
+     * - Node 8: Đối chiếu mật khẩu với chuỗi băm PBKDF2 (đọc được cả SHA-256 cũ của dữ liệu mẫu)
      * - Node 9: Trả về lỗi WRONG_PASSWORD
      * - Node 10: Khởi tạo Session Token và trả về kết quả SUCCESS
      * - Node 11: Điểm kết thúc phương thức (Exit)
@@ -154,7 +154,8 @@ public class AuthService {
             user.setPasswordHash(newHash);
         } catch (SQLException ex) {
             // Không chặn đăng nhập nếu nâng cấp thất bại; lần sau sẽ thử lại
-            System.err.println("[AUTH] Không nâng cấp được mật khẩu cho user #" + user.getUserId() + ": " + ex.getMessage());
+            System.err.println("[AUTH] Không nâng cấp được mật khẩu cho user #" + user.getUserId()
+                    + ": " + ex.getMessage());
         }
     }
 
