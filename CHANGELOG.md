@@ -2,6 +2,23 @@
 
 Mọi thay đổi quan trọng của mã nguồn và tài liệu cấu hình trong dự án **IT3180 - Nhóm 3 (CineHub)** đều được ghi nhận tại tập tin này theo chuẩn Quản lý Cấu hình Phần mềm (IEEE Std 828 / SCM).
 
+## [v2.0.1] - 2026-12-22
+### Changed
+- Rà soát Javadoc `AuthService`, `MovieService`, `MovieController`, `ShowtimeService`, `ShowtimeController`: mô tả nút CFG khớp mã nguồn (PBKDF2, nhánh `INVALID_DATETIME`), thay mã phân hệ cũ `CSD03` bằng `UC09`, nâng `@version` lên 2.0.
+- Ngắt các dòng vượt 120 ký tự theo `config/checkstyle.xml`; giá trị chuỗi SQL và thông báo không đổi.
+- `README.md`: cập nhật phân công phụ trách và mô tả hồ sơ tài liệu `docs/`.
+- `.gitignore`: bổ sung tệp CSDL H2 tạm (`*.mv.db`, `*.trace.db`), `*.log`, `*.iml`.
+
+## [v2.0.0] - 2026-12-09 (Baseline chính thức)
+### Added
+- Tự đăng ký tài khoản khách hàng, cập nhật hồ sơ, đổi mật khẩu kèm thu hồi phiên ở thiết bị khác.
+- Quản trị tài khoản RBAC (`UserService`, `UserController`): tạo nhân sự, đổi vai trò, đặt lại mật khẩu, khóa/mở khóa.
+- Chủ động hủy giữ ghế (`/api/booking/release`) và hủy suất chiếu chưa có vé hiệu lực (`HAS_ACTIVE_TICKETS`).
+- 7 áp phích phim SVG (`/posters/*.svg`) và bộ tài liệu v2.0 trong `docs/`.
+- Mở rộng bộ kiểm thử lên 52 ca (52/52 PASS).
+### Changed
+- Thiết kế lại giao diện Dark Cinema; tách Trang Đặt vé riêng (`#booking/<id>`) và quy trình 3 bước (Suất & Ghế → Bắp nước F&B → Thanh toán) cho cả Online lẫn Quầy POS.
+
 ## [v1.3.0] - 2026-11-14
 ### Fixed (theo kết quả rà soát mã nguồn nội bộ)
 - **F-02** Hủy vé trừ tiền vé khỏi hóa đơn; hủy hết vé của hóa đơn thì hóa đơn chuyển `REFUNDED`, hoàn cả combo và trả lại tồn kho combo. Báo cáo doanh thu phản ánh đúng số đã thu.

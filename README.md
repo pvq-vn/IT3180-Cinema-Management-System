@@ -9,7 +9,7 @@
 | STT | Họ và tên | MSSV | Vai trò dự án (Scrum & SCM) | Phân hệ phụ trách |
 | :-: | :--- | :---: | :--- | :--- |
 | 1 | **Phạm Văn Quyết** | `202416331` | Project Manager / Scrum Master / Trưởng ban CCB | Scope, ProjectPlan, Thống kê & Báo cáo doanh thu, Quản trị tài khoản |
-| 2 | **Vũ Việt Tiến** | `202416362` | Product Owner / Business Analyst / Thành viên CCB | SRS Document, Quản lý Phim & Lịch chiếu, Đặt vé trực tuyến |
+| 2 | **Vũ Việt Tiến** | `202416362` | Product Owner / Business Analyst / Thành viên CCB | SRS Document, Xác thực & Hồ sơ (`AuthService`), Quản lý Phim & Lịch chiếu (`BR01`) |
 | 3 | **Hà Sỹ Bách** | `202416129` | Software Architect / Lead Dev / SCM Manager | SDD Document, Kiến trúc MVC, Sơ đồ ghế & Khóa giao dịch (`BR02`, `BR03`, `R01`), Bảo mật PBKDF2 |
 | 4 | **Lê Anh Tuấn** | `202416639` | UI/UX Designer / Frontend Developer | Thiết kế Giao diện Dark Cinema v2.0, Quầy POS, Cổng Soát vé QR |
 | 5 | **Nguyễn Xuân Hồng Quân** | `202416321` | QA/QC Lead / Tester / Configuration Auditor | TestPlan, TestReport (Kiểm thử Hộp trắng CFG & Hộp đen), Quản lý Combo F&B |
@@ -20,7 +20,7 @@
 
 Mã nguồn được tổ chức theo kiến trúc phân tầng **Model – View – Controller – Service (Web MVC)** và tuân thủ **Sun Java Coding Conventions & Javadoc**:
 
-- `src/main/java/com/cinehub/models/`: 9 lớp thực thể ánh xạ 10 bảng CSDL 3NF (`User`, `Movie`, `Auditorium`, `Seat`, `Showtime`, `ShowtimeSeat`, `Combo`, `Invoice`, `Ticket`) cùng cấu trúc tái cấu trúc mã nguồn (**Refactoring — Chương 8**): đa hình tính giá ghế `SeatPricingPolicy` (`StandardSeatPricing`, `VipSeatPricing`, `CoupleSeatPricing`) và mẫu Null Object (`ComboOrderItem` / `NullComboOrderItem`).
+- `src/main/java/com/cinehub/models/`: 9 lớp thực thể ánh xạ 10 bảng CSDL 3NF (`User`, `Movie`, `Auditorium`, `Seat`, `Showtime`, `ShowtimeSeat`, `Combo`, `Invoice`, `Ticket`) cùng hai mẫu tái cấu trúc mã nguồn (**Refactoring**): đa hình tính giá ghế `SeatPricingPolicy` (`StandardSeatPricing`, `VipSeatPricing`, `CoupleSeatPricing`) và mẫu Null Object (`ComboOrderItem` / `NullComboOrderItem`).
 - `src/main/java/com/cinehub/services/`: 8 lớp dịch vụ nghiệp vụ (`AuthService`, `UserService`, `MovieService`, `AuditoriumService`, `ShowtimeService`, `ComboService`, `BookingService`, `ReportService`) thực thi nghiêm ngặt 5 quy tắc nghiệp vụ **BR01–BR05** và kiểm soát xung đột đồng thời **R01**.
 - `src/main/java/com/cinehub/controllers/`: 8 lớp điều khiển RESTful HTTP (`BaseController`, `AuthController`, `UserController`, `MovieController`, `ShowtimeController`, `ComboController`, `BookingController`, `ReportController`).
 - `src/main/java/com/cinehub/utils/`: `DatabaseConnection` (JDBC H2/MySQL), `PasswordUtils` (**PBKDF2-HMAC-SHA256** 120.000 vòng + salt ngẫu nhiên 16 byte, tự nâng cấp mật khẩu cũ), `SessionManager` (token 256-bit, thu hồi phiên tức thì theo `userId`), `JsonUtils`, `AppConfig`.
@@ -86,12 +86,12 @@ java "-Dfile.encoding=UTF-8" -cp "out;$H2" com.cinehub.CineHubApplication
 
 ## 5. Hồ sơ Tài liệu Đồ án IT3180 (`docs/`)
 
-Toàn bộ hồ sơ tài liệu v2.0 và bài thuyết trình đã được đồng bộ 100% với mã nguồn thực tế:
+Hồ sơ tài liệu v2.0 và bài thuyết trình thống nhất với mã nguồn của Baseline v2.0:
 
 - `docs/ScopeDocument.docx` — Tài liệu Phạm vi Dự án v2.0 (In-Scope / Out-of-Scope, WBS 6 phân hệ).
 - `docs/ProjectPlan.docx` — Kế hoạch Dự án v2.0 (Ước lượng UCP = 110,00 / 1.320 giờ, Gantt 4 Sprint, SCM 3 vùng IEEE 828, RMMM).
 - `docs/SRS_Document.docx` — Đặc tả Yêu cầu Phần mềm v2.0 (Swimlane, FDD, 11 Use Case, 5 Business Rules `BR01–BR05`, ISO/IEC 25010).
 - `docs/SDD_Document.docx` — Tài liệu Thiết kế Phần mềm v2.0 (Kiến trúc Web MVC, ECB, Sequence Diagrams, Chen ERD, CSDL 10 bảng 3NF, Detailed Class Diagram & Refactoring, Thiết kế UI/UX).
 - `docs/TestPlan.docx` & `docs/TestReport.docx` — Kế hoạch & Báo cáo Kiểm thử v2.0 (CFG Hộp trắng, Bảng quyết định Hộp đen, Đa luồng `R01`, RBAC HTTP, kết quả **52/52 PASS**).
-- `docs/BaoCao_IT3180_CineHub_Group3_v2.0.docx` — Báo cáo Tổng hợp Học thuật 7 Chương (gồm 21 sơ đồ chuẩn IT3180 và 10 ảnh chụp giao diện thực tế).
+- `docs/BaoCao_IT3180_CineHub_Group3_v2.0.docx` — Báo cáo tổng hợp 7 phần (gồm 21 sơ đồ UML và các ảnh chụp giao diện thực tế).
 - `docs/CineHub_IT3180_Defense_Slides.pdf` & `docs/slides/CineHub_IT3180_Defense_Slides.tex` — Slide thuyết trình bảo vệ đồ án theo định dạng **HUST Beamer Theme**.
